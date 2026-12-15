@@ -30,7 +30,7 @@ pub fn is_elevated() -> bool {
     unsafe { libc_getuid() == 0 }
 }
 
-/// Minimal FFI to getuid() without pulling in the libc crate.
+// Minimal FFI to getuid() without pulling in the libc crate.
 extern "C" {
     fn getuid() -> u32;
 }

@@ -4,7 +4,7 @@
 //! - Linux: freedesktop .desktop files
 //! - macOS: symlinks in ~/Applications and desktop
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use velocity_config::{CustomShortcut, ShortcutConfig};
 
 // ===========================================================================
@@ -15,6 +15,7 @@ mod windows_impl {
     use super::*;
     use crate::error::{CoreError, Result};
     use std::os::windows::ffi::OsStrExt;
+    use std::path::PathBuf;
     use tracing::{debug, info, warn};
     use windows::core::*;
     use windows::Win32::System::Com::*;
@@ -250,7 +251,7 @@ mod windows_impl {
 #[cfg(target_os = "linux")]
 mod linux_impl {
     use super::*;
-    use crate::error::{CoreError, Result};
+    use crate::error::Result;
     use tracing::{debug, info, warn};
 
     /// Create shortcuts based on the manifest configuration.

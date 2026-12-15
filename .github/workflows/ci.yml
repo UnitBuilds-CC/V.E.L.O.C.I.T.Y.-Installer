@@ -29,8 +29,6 @@ jobs:
             label: Ubuntu 22.04
           - os: macos-15
             label: macOS 15
-          - os: macos-14
-            label: macOS 14
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -70,8 +68,6 @@ jobs:
             label: Ubuntu 22.04
           - os: macos-15
             label: macOS 15
-          - os: macos-14
-            label: macOS 14
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -230,7 +230,7 @@ mod linux_impl {
         Ok(())
     }
 
-    fn add_to_mimeapps(path: &str, ext: &str, mime_type: &str, desktop_name: &str) -> Result<()> {
+    fn add_to_mimeapps(path: &str, _ext: &str, mime_type: &str, desktop_name: &str) -> Result<()> {
         let mut content = std::fs::read_to_string(path).unwrap_or_default();
 
         // Add to [Added Associations] section
@@ -312,7 +312,7 @@ mod linux_impl {
 #[cfg(target_os = "macos")]
 mod macos_impl {
     use super::*;
-    use crate::error::{CoreError, Result};
+    use crate::error::Result;
     use tracing::warn;
 
     pub fn apply_file_associations(
@@ -331,7 +331,6 @@ mod macos_impl {
         } else {
             &assoc.extension
         };
-        let uti = format!("com.velocity.{}", ext);
 
         logging::log_op(
             "FILE_ASSOC",
@@ -397,11 +396,6 @@ mod macos_impl {
             &assoc.extension
         };
         logging::log_op("FILE_ASSOC", &format!("Removing association for .{}", ext));
-
-        let bundle_id = format!(
-            "com.velocity.{}",
-            assoc.handler.to_lowercase().replace(' ', "-")
-        );
 
         // Remove the handler registration
         match std::process::Command::new("defaults")

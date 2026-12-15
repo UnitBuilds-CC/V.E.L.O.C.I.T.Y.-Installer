@@ -70,6 +70,7 @@ pub fn get_free_disk_space(path: &Path) -> Result<u64> {
         path.ancestors()
             .find(|a| a.exists())
             .unwrap_or(Path::new("/"))
+            .to_path_buf()
     };
 
     let output = std::process::Command::new("df")

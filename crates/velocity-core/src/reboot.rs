@@ -425,7 +425,7 @@ pub fn request_system_reboot() -> Result<bool> {
             Err(CoreError::other(
                 "reboot",
                 format!(
-                    "Failed to initiate reboot: {}. Root privileges may be required. stderr: {}",
+                    "Failed to initiate reboot (root privileges may be required). stderr: {}",
                     stderr
                 ),
             ))
