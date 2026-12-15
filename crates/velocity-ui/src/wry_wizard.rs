@@ -261,7 +261,9 @@ where
     let state_close = state.clone();
     let webview_close = webview.clone();
     let mut installing = false;
-    let mut install_thread: Option<std::thread::JoinHandle<()>> = None;
+    let install_thread: Arc<Mutex<Option<std::thread::JoinHandle<()>>>> =
+        Arc::new(Mutex::new(None));
+    let install_thread_cb = install_thread.clone();
     let state_install = state.clone();
     event_loop.run_return(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -353,7 +355,9 @@ where
                         }
                     }
                 });
-                install_thread = Some(handle);
+                if let Ok(mut guard) = install_thread_cb.lock() {
+                    *guard = Some(handle);
+                }
             } else {
                 // No install function — skip to finish
                 if let Ok(mut st) = state_close.lock() {
@@ -381,8 +385,10 @@ where
     });
 
     // Wait for install thread to finish (should already be done at this point)
-    if let Some(handle) = install_thread {
-        let _ = handle.join();
+    if let Ok(mut guard) = install_thread.lock() {
+        if let Some(handle) = guard.take() {
+            let _ = handle.join();
+        }
     }
 
     // Extract result from shared state

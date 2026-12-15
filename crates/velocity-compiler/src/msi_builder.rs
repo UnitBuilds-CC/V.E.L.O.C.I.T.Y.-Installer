@@ -24,7 +24,9 @@ use crate::error::{CompilerError, Result};
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use tracing::{debug, info, warn};
+#[cfg(target_os = "windows")]
+use tracing::warn;
+use tracing::{debug, info};
 use uuid::Uuid;
 use velocity_config::VelocityManifest;
 use velocity_msi::{Column, MsiBuilder as VelocityMsi, Value};

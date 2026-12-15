@@ -2,6 +2,8 @@
 //!
 //! Manage remote dependencies and bundled apps in the installer manifest.
 
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
+
 use anyhow::{Context, Result};
 use std::path::Path;
 use velocity_config::VelocityManifest;

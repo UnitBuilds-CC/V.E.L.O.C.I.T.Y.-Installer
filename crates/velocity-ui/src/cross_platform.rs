@@ -239,7 +239,7 @@ pub fn show_complete(app_name: &str, install_dir: &std::path::Path) {
 /// Show finish dialog with option to launch.
 pub fn show_finish(app_name: &str, install_dir: &std::path::Path, run_after: Option<&str>) -> bool {
     show_complete(app_name, install_dir);
-    if let Some(exe) = run_after {
+    if run_after.is_some() {
         prompt_yes_no(&format!("Launch {} now?", app_name), true).unwrap_or(false)
     } else {
         true
