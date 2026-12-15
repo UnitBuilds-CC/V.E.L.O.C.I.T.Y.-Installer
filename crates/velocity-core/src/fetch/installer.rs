@@ -1102,6 +1102,7 @@ pub fn execute_with_config(
 
 /// Scan a file for custom signature strings.
 /// Returns the first matching signature string, or None.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn detect_custom_signatures(path: &Path, signatures: &[String]) -> Option<String> {
     let mut file = std::fs::File::open(path).ok()?;
     let mut header = vec![0u8; 262144]; // 256KB scan window
@@ -1536,6 +1537,7 @@ fn encode_utf16le_base64(s: &str) -> String {
 ///
 /// If `user_args` is provided, those are used directly.
 /// Otherwise, auto-detected silent args are generated based on installer type.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn build_command_line(
     installer_path: &Path,
     user_args: Option<&str>,
@@ -1611,6 +1613,7 @@ fn parse_args(args: &str) -> Vec<String> {
 /// Check if an exit code is acceptable (e.g., "already installed").
 ///
 /// Negative exit codes (from signals or crashes) are never acceptable.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn is_acceptable_exit_code(code: i32) -> bool {
     // Negative codes indicate signals/crashes — never acceptable
     if code < 0 {

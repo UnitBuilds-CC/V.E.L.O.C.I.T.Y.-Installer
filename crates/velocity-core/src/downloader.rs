@@ -291,11 +291,7 @@ fn download_with_ureq(
         data.extend_from_slice(&buffer[..n]);
 
         if let Some(cb) = progress {
-            let total = if resume_from.is_some() {
-                resume_from.unwrap() + data.len() as u64
-            } else {
-                data.len() as u64
-            };
+            let total = resume_from.map_or(data.len() as u64, |r| r + data.len() as u64);
             cb(total, content_len, url);
         }
     }
@@ -729,6 +725,7 @@ fn sanitize_filename(name: &str) -> String {
 
 /// Parse a URL into (host, port, path, is_https).
 /// Handles IPv6 addresses in bracket notation (e.g., `http://[::1]:8080/path`).
+#[cfg(any(target_os = "windows", test))]
 fn parse_url(url: &str) -> Result<(String, u16, String, bool)> {
     let (scheme, rest) = if let Some(rest) = url.strip_prefix("https://") {
         ("https", rest)

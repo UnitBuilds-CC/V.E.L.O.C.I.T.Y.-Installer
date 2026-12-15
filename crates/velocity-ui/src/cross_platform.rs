@@ -28,7 +28,10 @@ pub fn run_terminal_wizard(manifest: &VelocityManifest) -> Result<InstallWizardR
             // Show first 30 lines of the license
             for (i, line) in license_text.lines().enumerate() {
                 if i >= 30 {
-                    println!("  ... (truncated, see {} for full text)", license_path);
+                    println!(
+                        "  ... (truncated, see {} for full text)",
+                        license_path.display()
+                    );
                     break;
                 }
                 println!("  {}", line);
@@ -48,7 +51,9 @@ pub fn run_terminal_wizard(manifest: &VelocityManifest) -> Result<InstallWizardR
     println!("─── Installation Directory ───");
     println!("  Default: {}", default_dir_str);
     print!("  Install directory [{}]: ", default_dir_str);
-    io::stdout().flush()?;
+    io::stdout()
+        .flush()
+        .map_err(|e| UiError::Other(e.to_string()))?;
 
     let install_dir = read_line()?;
     let install_dir = if install_dir.trim().is_empty() {
@@ -98,7 +103,9 @@ pub fn run_terminal_wizard(manifest: &VelocityManifest) -> Result<InstallWizardR
 
         if manifest.components.iter().any(|c| !c.mandatory) {
             print!("  Select components [1,2,3 or 'all'/'default']: ");
-            io::stdout().flush()?;
+            io::stdout()
+                .flush()
+                .map_err(|e| UiError::Other(e.to_string()))?;
             let selection = read_line()?;
 
             // Always include mandatory components
@@ -178,7 +185,9 @@ pub fn run_terminal_wizard(manifest: &VelocityManifest) -> Result<InstallWizardR
 fn prompt_yes_no(prompt: &str, default: bool) -> Result<bool> {
     let hint = if default { "[Y/n]" } else { "[y/N]" };
     print!("  {} {}: ", prompt, hint);
-    io::stdout().flush()?;
+    io::stdout()
+        .flush()
+        .map_err(|e| UiError::Other(e.to_string()))?;
 
     let input = read_line()?;
     let trimmed = input.trim().to_lowercase();

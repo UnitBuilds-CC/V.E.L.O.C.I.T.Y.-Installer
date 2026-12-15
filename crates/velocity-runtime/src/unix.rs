@@ -130,7 +130,7 @@ pub fn run() -> Result<()> {
                         &VelocityManifest,
                         &std::path::Path,
                         &[u8],
-                        fn(u32, String),
+                        std::sync::Arc<dyn Fn(u32, String) + Send + Sync>,
                     ) -> Result<()>,
             ),
         ) {
@@ -235,7 +235,7 @@ pub fn run_install_with_progress(
     manifest: &VelocityManifest,
     install_dir: &std::path::Path,
     payload_data: &[u8],
-    progress: fn(u32, String),
+    progress: std::sync::Arc<dyn Fn(u32, String) + Send + Sync>,
 ) -> Result<()> {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -253,6 +253,7 @@ pub fn run_install_with_progress(
     progress(5, "Extracting files...".into());
     let extracted_count = AtomicUsize::new(0);
     let progress_cb: extract::ProgressCallback = Box::new({
+        let progress_extract = progress.clone();
         move |_current, _total, name| {
             let n = extracted_count.fetch_add(1, Ordering::Relaxed);
             // Map extraction to 5%–50% range
@@ -262,7 +263,7 @@ pub fn run_install_with_progress(
             } else {
                 name.to_string()
             };
-            progress(pct, display_name);
+            progress_extract(pct, display_name);
         }
     });
 

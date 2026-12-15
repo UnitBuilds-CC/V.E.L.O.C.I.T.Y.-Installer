@@ -1,6 +1,8 @@
 //! High-level wizard orchestrator — selects and runs the appropriate UI theme.
 
-use crate::error::{Result, UiError};
+use crate::error::Result;
+#[cfg(target_os = "windows")]
+use crate::error::UiError;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -24,7 +26,7 @@ pub fn run_install_wizard(manifest: &VelocityManifest) -> Result<InstallWizardRe
             &VelocityManifest,
             &std::path::Path,
             &[u8],
-            fn(u32, String),
+            std::sync::Arc<dyn Fn(u32, String) + Send + Sync>,
         ) -> std::result::Result<(), anyhow::Error>,
         anyhow::Error,
     >(manifest, None, None)
@@ -47,7 +49,7 @@ where
             &VelocityManifest,
             &std::path::Path,
             &[u8],
-            fn(u32, String),
+            std::sync::Arc<dyn Fn(u32, String) + Send + Sync>,
         ) -> std::result::Result<(), E>
         + Send
         + 'static,

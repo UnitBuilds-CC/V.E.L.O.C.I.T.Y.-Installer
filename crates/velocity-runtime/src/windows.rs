@@ -314,7 +314,7 @@ pub(super) fn run() -> Result<()> {
                 &velocity_config::VelocityManifest,
                 &std::path::Path,
                 &[u8],
-                fn(u32, String),
+                std::sync::Arc<dyn Fn(u32, String) + Send + Sync>,
             ) -> std::result::Result<(), anyhow::Error>,
             anyhow::Error,
         >(&effective_manifest, Some(payload_data.clone()), None)

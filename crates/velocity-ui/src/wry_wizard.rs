@@ -105,15 +105,15 @@ enum InstallThreadMsg {
 /// the installation in a background thread and shows real progress.
 pub fn run_wry_wizard<F, E>(
     manifest: &VelocityManifest,
-    payload_data: Option<Vec<u8>>,
-    install_fn: Option<F>,
+    mut payload_data: Option<Vec<u8>>,
+    mut install_fn: Option<F>,
 ) -> std::result::Result<InstallWizardResult, UiError>
 where
     F: Fn(
             &VelocityManifest,
             &std::path::Path,
             &[u8],
-            fn(u32, String),
+            Arc<dyn Fn(u32, String) + Send + Sync>,
         ) -> std::result::Result<(), E>
         + Send
         + 'static,
@@ -127,7 +127,7 @@ where
     // On Linux, GTK must be initialized before creating any windows
     #[cfg(target_os = "linux")]
     {
-        if !gtk::init_check() {
+        if gtk::init().is_err() {
             error!("Failed to initialize GTK — cannot create wizard window");
             return Err(UiError::WindowCreation(
                 "GTK initialization failed. Is a display server running?".into(),
@@ -219,6 +219,11 @@ where
         .build(&event_loop)
         .map_err(|e| UiError::WindowCreation(format!("{}", e)))?;
 
+    // Channel for progress updates from the installation background thread
+    let (progress_tx, progress_rx) = mpsc::channel::<InstallThreadMsg>();
+    // Channel for install requests from IPC handler to event loop
+    let (install_req_tx, install_req_rx) = mpsc::channel::<()>();
+
     // Build the webview with IPC handler
     // Use a channel to forward browse requests to the event loop
     let (browse_tx, browse_rx) = mpsc::channel::<()>();
@@ -238,11 +243,6 @@ where
 
     // Keep webview alive for the event loop
     let webview = Arc::new(Mutex::new(webview));
-
-    // Channel for progress updates from the installation background thread
-    let (progress_tx, progress_rx) = mpsc::channel::<InstallThreadMsg>();
-    // Channel for install requests from IPC handler to event loop
-    let (install_req_tx, install_req_rx) = mpsc::channel::<()>();
 
     // Send initial state to JS once the page loads
     {
@@ -333,11 +333,11 @@ where
                     .unwrap_or_default();
                 let manifest_clone = manifest.clone();
                 let handle = std::thread::spawn(move || {
-                    let progress_cb: fn(u32, String) = {
+                    let progress_cb: Arc<dyn Fn(u32, String) + Send + Sync> = {
                         let tx = tx.clone();
-                        move |pct, msg| {
+                        Arc::new(move |pct, msg| {
                             let _ = tx.send(InstallThreadMsg::Progress(pct, msg));
-                        }
+                        })
                     };
                     match install_fn(
                         &manifest_clone,
@@ -365,20 +365,18 @@ where
             }
         }
 
-        match event {
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => {
-                if installing {
-                    // Don't allow closing during installation
-                    return;
-                }
-                let mut st = state_close.lock().unwrap();
-                st.cancelled = true;
-                *control_flow = ControlFlow::ExitWithCode(0);
+        if let Event::WindowEvent {
+            event: WindowEvent::CloseRequested,
+            ..
+        } = event
+        {
+            if installing {
+                // Don't allow closing during installation
+                return;
             }
-            _ => {}
+            let mut st = state_close.lock().unwrap();
+            st.cancelled = true;
+            *control_flow = ControlFlow::ExitWithCode(0);
         }
     });
 
