@@ -17,8 +17,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use anyhow::Result;
-use tracing::{error, info, warn};
+use tracing::warn;
+#[cfg(target_os = "windows")]
+use tracing::{error, info};
+#[cfg(target_os = "windows")]
 use velocity_core::logging;
+#[cfg(target_os = "windows")]
 use velocity_core::rollback::RollbackTracker;
 
 // Windows-specific module (contains the full installer logic)
@@ -33,6 +37,7 @@ mod unix;
 mod fetch_installer;
 
 /// Command-line arguments parsed at startup.
+#[allow(dead_code)]
 struct RuntimeArgs {
     /// Silent/quiet mode — no UI, use defaults.
     silent: bool,

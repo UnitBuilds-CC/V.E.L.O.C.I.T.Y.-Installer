@@ -242,6 +242,7 @@ where
         .map_err(|e| UiError::WebView(format!("Failed to create webview: {}", e)))?;
 
     // Keep webview alive for the event loop
+    #[allow(clippy::arc_with_non_send_sync)]
     let webview = Arc::new(Mutex::new(webview));
 
     // Send initial state to JS once the page loads

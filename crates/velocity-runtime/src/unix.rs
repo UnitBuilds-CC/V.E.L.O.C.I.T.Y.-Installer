@@ -9,7 +9,6 @@ use anyhow::Result;
 use std::path::PathBuf;
 use tracing::{error, info, warn};
 use velocity_config::VelocityManifest;
-use velocity_core::logging;
 use velocity_core::payload;
 use velocity_core::rollback::RollbackTracker;
 use velocity_core::{
@@ -21,7 +20,12 @@ pub fn run() -> Result<()> {
     let args = RuntimeArgs::parse();
 
     // Initialize logging
-    logging::init("velocity-runtime");
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("velocity=info".parse().unwrap()),
+        )
+        .init();
     info!("Velocity Runtime starting (non-Windows)");
 
     // Check for uninstall mode
@@ -32,8 +36,7 @@ pub fn run() -> Result<()> {
     // Read the embedded payload
     info!("Reading embedded payload...");
     let exe_path = std::env::current_exe()?;
-    let (manifest, payload_data) = match payload::read_payload(&exe_path, args.password.as_deref())
-    {
+    let (manifest_data, mut payload_data) = match payload::read_payload(&exe_path) {
         Ok(result) => result,
         Err(e) => {
             error!("Failed to read payload: {}", e);
@@ -42,6 +45,30 @@ pub fn run() -> Result<()> {
             std::process::exit(1);
         }
     };
+
+    let manifest: VelocityManifest = match serde_json::from_slice(&manifest_data) {
+        Ok(m) => m,
+        Err(e) => {
+            error!("Failed to parse manifest: {}", e);
+            eprintln!("Error: Invalid installer configuration: {}", e);
+            std::process::exit(1);
+        }
+    };
+
+    if manifest.security.password_protected {
+        let password = args.password.clone().unwrap_or_default();
+        let password = sanitize_password(&password);
+        match velocity_core::encryption::decrypt(&payload_data, password) {
+            Ok(decrypted) => {
+                payload_data = decrypted;
+            }
+            Err(e) => {
+                error!("Failed to decrypt payload: {}", e);
+                eprintln!("Error: Incorrect password or corrupted payload.");
+                std::process::exit(1);
+            }
+        }
+    }
 
     info!(
         "Manifest loaded for: {} v{}",
@@ -206,9 +233,9 @@ pub fn run() -> Result<()> {
             &manifest_clone,
             &install_dir_clone,
             &payload_clone,
-            |pct, msg| {
+            std::sync::Arc::new(|pct, msg| {
                 info!("[{}%] {}", pct, msg);
-            },
+            }),
         )?;
     }
 

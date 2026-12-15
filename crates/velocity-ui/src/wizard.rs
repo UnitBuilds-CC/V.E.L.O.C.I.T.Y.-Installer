@@ -59,7 +59,7 @@ where
     #[cfg(not(target_os = "windows"))]
     {
         tracing::info!("Using wry+tao GUI wizard for non-Windows platform");
-        return crate::wry_wizard::run_wry_wizard(manifest, _payload_data, _install_fn);
+        crate::wry_wizard::run_wry_wizard(manifest, _payload_data, _install_fn)
     }
 
     // On Windows, select the appropriate GUI wizard

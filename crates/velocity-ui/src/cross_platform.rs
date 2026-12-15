@@ -130,7 +130,7 @@ pub fn run_terminal_wizard(manifest: &VelocityManifest) -> Result<InstallWizardR
                 }
             } else {
                 // Parse comma-separated or space-separated numbers
-                for part in selection.split(|c: char| c == ',' || c == ' ') {
+                for part in selection.split([',', ' ']) {
                     if let Ok(n) = part.parse::<usize>() {
                         if n >= 1 && n <= manifest.components.len() {
                             let comp = &manifest.components[n - 1];
