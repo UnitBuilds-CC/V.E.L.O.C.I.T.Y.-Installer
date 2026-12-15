@@ -8,10 +8,12 @@
 //!
 //! Run with: cargo test -p velocity-core --test custom_installer_e2e -- --nocapture
 
+#[cfg(target_os = "windows")]
 use std::path::Path;
 use velocity_config::InstallerConfig;
 use velocity_core::fetch::execute_with_config;
 
+#[cfg(target_os = "windows")]
 fn test_dir() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -23,6 +25,7 @@ fn test_dir() -> std::path::PathBuf {
 
 /// Test execute_with_config with a batch file installer.
 /// Verifies custom args, placeholder substitution, pre/post commands, and success codes.
+#[cfg(target_os = "windows")]
 #[test]
 fn test_custom_installer_e2e() {
     let bat = test_dir().join("fake_nsis_installer.bat");
@@ -126,6 +129,7 @@ fn test_custom_installer_e2e() {
 
 /// Test that custom success_codes work correctly.
 /// The reboot batch file exits with 3010, which should be accepted.
+#[cfg(target_os = "windows")]
 #[test]
 fn test_custom_success_codes() {
     let bat = test_dir().join("fake_reboot_installer.bat");
@@ -152,6 +156,7 @@ fn test_custom_success_codes() {
 }
 
 /// Test that placeholder substitution works for {dir} and {file}.
+#[cfg(target_os = "windows")]
 #[test]
 fn test_placeholder_substitution() {
     let bat = test_dir().join("fake_innosetup_installer.bat");
