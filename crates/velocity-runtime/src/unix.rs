@@ -55,15 +55,16 @@ pub fn run() -> Result<()> {
         }
     };
 
-    if manifest.security.password_protected {
+    if velocity_core::encryption::is_encrypted(&payload_data) {
         let password = args.password.clone().unwrap_or_default();
         let password = sanitize_password(&password);
         match velocity_core::encryption::decrypt(&payload_data, password) {
-            Ok(decrypted) => {
+            Some(decrypted) => {
+                info!("Payload decrypted successfully");
                 payload_data = decrypted;
             }
-            Err(e) => {
-                error!("Failed to decrypt payload: {}", e);
+            None => {
+                error!("Failed to decrypt payload — wrong password or corrupted data");
                 eprintln!("Error: Incorrect password or corrupted payload.");
                 std::process::exit(1);
             }
