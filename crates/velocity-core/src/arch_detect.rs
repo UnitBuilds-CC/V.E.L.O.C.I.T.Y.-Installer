@@ -342,7 +342,8 @@ mod tests {
         // Both should be valid paths
         assert!(!dir_64.to_string_lossy().is_empty());
         assert!(!dir_32.to_string_lossy().is_empty());
-        // On a 64-bit system, they should differ
+        // On a 64-bit Windows system, Program Files and Program Files (x86) should differ
+        #[cfg(target_os = "windows")]
         if is_64bit_os() {
             assert_ne!(dir_64, dir_32);
         }

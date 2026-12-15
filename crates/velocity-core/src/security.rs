@@ -139,21 +139,24 @@ pub fn validate_relative_path(path: &str) -> Result<()> {
 
     // Reject absolute paths (Windows: C:\..., Unix: /...)
     let p = Path::new(path);
-    if p.is_absolute() || path.starts_with('/') || path.starts_with('\\') {
+    let is_win_drive =
+        path.len() >= 2 && path.as_bytes()[0].is_ascii_alphabetic() && path.as_bytes()[1] == b':';
+    if p.is_absolute() || path.starts_with('/') || path.starts_with('\\') || is_win_drive {
         return Err(CoreError::permission_denied(
             "absolute path check",
             format!("Absolute path not allowed in archive: {}", path),
         ));
     }
 
-    // Reject path traversal
-    for component in p.components() {
-        if let std::path::Component::ParentDir = component {
-            return Err(CoreError::permission_denied(
-                "path traversal",
-                format!("Path traversal detected in archive entry: {}", path),
-            ));
-        }
+    // Reject path traversal (including backslash separators on Unix)
+    if path.split(['/', '\\']).any(|seg| seg == "..")
+        || p.components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(CoreError::permission_denied(
+            "path traversal",
+            format!("Path traversal detected in archive entry: {}", path),
+        ));
     }
 
     Ok(())
@@ -393,20 +396,15 @@ mod tests {
 
     #[test]
     fn test_check_overwrite_always() {
-        // This file should exist on Windows
-        let action = check_overwrite(
-            Path::new("C:\\Windows\\System32\\kernel32.dll"),
-            &OverwriteMode::Always,
-        );
+        let existing = std::env::current_exe().unwrap();
+        let action = check_overwrite(&existing, &OverwriteMode::Always);
         assert_eq!(action, OverwriteAction::Overwrite);
     }
 
     #[test]
     fn test_check_overwrite_never() {
-        let action = check_overwrite(
-            Path::new("C:\\Windows\\System32\\kernel32.dll"),
-            &OverwriteMode::Never,
-        );
+        let existing = std::env::current_exe().unwrap();
+        let action = check_overwrite(&existing, &OverwriteMode::Never);
         assert_eq!(action, OverwriteAction::Skip);
     }
 

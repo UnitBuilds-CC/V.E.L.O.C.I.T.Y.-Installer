@@ -117,6 +117,7 @@ const MAX_PASSWORD_LENGTH: usize = 1024;
 /// - Windows system directories (C:\Windows, C:\Windows\System32, etc.)
 /// - Root of a drive (C:\, D:\) — user should pick a specific directory
 /// - Paths longer than 240 characters (MAX_PATH safety margin)
+#[cfg(any(target_os = "windows", test))]
 fn validate_install_dir(path: &std::path::Path) -> std::result::Result<(), String> {
     let path_str = path.to_string_lossy();
 
@@ -205,6 +206,7 @@ fn sanitize_password(password: &str) -> &str {
 ///
 /// Only allows URLs that start with http:// or https:// and contain no
 /// characters that could be used for command injection.
+#[cfg(any(target_os = "windows", test))]
 fn is_safe_url_for_shell(url: &str) -> bool {
     // Must start with http:// or https://
     if !url.starts_with("http://") && !url.starts_with("https://") {

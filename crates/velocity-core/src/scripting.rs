@@ -550,16 +550,21 @@ mod tests {
     #[test]
     fn test_evaluate_condition_file_exists() {
         let engine = test_engine();
-        // This file should exist on Windows
-        assert!(engine.evaluate_condition("file_exists:C:\\Windows\\System32\\cmd.exe"));
-        assert!(engine.evaluate_condition("file_missing:C:\\nonexistent_file_12345.txt"));
+        let exe = std::env::current_exe().unwrap();
+        let missing = std::env::temp_dir().join("nonexistent_file_12345.txt");
+        assert!(engine.evaluate_condition(&format!("file_exists:{}", exe.display())));
+        assert!(engine.evaluate_condition(&format!("file_missing:{}", missing.display())));
     }
 
     #[test]
     fn test_evaluate_condition_dir_exists() {
         let engine = test_engine();
-        assert!(engine.evaluate_condition("dir_exists:C:\\Windows"));
-        assert!(!engine.evaluate_condition("dir_exists:C:\\nonexistent_dir_12345"));
+        let tmp = std::env::temp_dir();
+        assert!(engine.evaluate_condition(&format!("dir_exists:{}", tmp.display())));
+        assert!(!engine.evaluate_condition(&format!(
+            "dir_exists:{}",
+            tmp.join("nonexistent_dir_12345").display()
+        )));
     }
 
     #[test]
@@ -682,7 +687,13 @@ mod tests {
 
     #[test]
     fn test_execute_shell_commands_compat() {
-        let engine = test_engine();
+        let mut vars = HashMap::new();
+        vars.insert(
+            "install_dir".to_string(),
+            std::env::temp_dir().to_string_lossy().to_string(),
+        );
+        vars.insert("app_name".to_string(), "TestApp".to_string());
+        let engine = ScriptEngine::new(vars);
         let cmds = vec!["echo hello".to_string(), "echo {app_name}".to_string()];
         let results = engine.execute_shell_commands(&cmds);
         assert_eq!(results.len(), 2);
