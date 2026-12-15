@@ -110,7 +110,7 @@ impl StringPool {
                     0x0153 => 0x9C, // œ
                     0x017E => 0x9E, // ž
                     0x0178 => 0x9F, // Ÿ
-                    _ => b'?',       // Unknown char → '?'
+                    _ => b'?',      // Unknown char → '?'
                 };
                 result.push(byte);
             }
@@ -135,7 +135,9 @@ impl StringPool {
 
     /// Get all strings and their IDs for serialization
     pub fn iter(&self) -> impl Iterator<Item = (&str, u32, u32)> {
-        self.strings.iter().map(|(s, &(id, refcount))| (s.as_str(), id, refcount))
+        self.strings
+            .iter()
+            .map(|(s, &(id, refcount))| (s.as_str(), id, refcount))
     }
 
     /// Reassign all string pool IDs in alphabetical order.
@@ -145,7 +147,9 @@ impl StringPool {
     pub fn reindex(&mut self) {
         // BTreeMap already iterates in alphabetical order.
         // Collect (key, refcount) pairs, then reassign IDs sequentially.
-        let sorted: Vec<(String, u32)> = self.strings.iter()
+        let sorted: Vec<(String, u32)> = self
+            .strings
+            .iter()
             .map(|(k, &(_, rc))| (k.clone(), rc))
             .collect();
         self.strings.clear();

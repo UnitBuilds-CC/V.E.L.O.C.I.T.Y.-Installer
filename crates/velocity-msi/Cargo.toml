@@ -5,6 +5,7 @@ edition = "2021"
 authors = ["Velocity Team"]
 description = "Clean-room MSI package generator for Velocity Installer"
 license = "MIT OR Apache-2.0"
+autoexamples = false
 
 [dependencies]
 # Windows-1252 encoding

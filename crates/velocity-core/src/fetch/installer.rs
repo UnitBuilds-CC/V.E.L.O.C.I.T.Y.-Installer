@@ -72,7 +72,11 @@ impl std::fmt::Display for InstallerType {
 pub fn detect_installer_type(path: &Path) -> InstallerType {
     // Try binary signature detection first
     if let Some(detected) = detect_from_binary(path) {
-        debug!("Detected installer type from binary: {} ({})", detected, path.display());
+        debug!(
+            "Detected installer type from binary: {} ({})",
+            detected,
+            path.display()
+        );
         return detected;
     }
 
@@ -97,12 +101,7 @@ fn detect_from_binary(path: &Path) -> Option<InstallerType> {
     }
 
     // MSI: OLE Compound Document header (D0 CF 11 E0 A1 B1 1A E1)
-    if data.len() >= 8
-        && data[0] == 0xD0
-        && data[1] == 0xCF
-        && data[2] == 0x11
-        && data[3] == 0xE0
-    {
+    if data.len() >= 8 && data[0] == 0xD0 && data[1] == 0xCF && data[2] == 0x11 && data[3] == 0xE0 {
         return Some(InstallerType::Msi);
     }
 
@@ -141,13 +140,23 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     if needle.is_empty() {
         return true;
     }
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 /// Detect installer type from file extension.
 fn detect_from_extension(path: &Path) -> InstallerType {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
-    match path.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()) {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+    {
         Some(ext) if ext == "msi" || ext == "msm" => InstallerType::Msi,
         Some(ext) if ext == "deb" => InstallerType::Deb,
         Some(ext) if ext == "rpm" => InstallerType::Rpm,
@@ -156,8 +165,10 @@ fn detect_from_extension(path: &Path) -> InstallerType {
         Some(ext) if ext == "sh" || ext == "run" || ext == "appimage" => InstallerType::ShellScript,
         _ => {
             // Check compound extensions
-            if name.ends_with(".tar.gz") || name.ends_with(".tar.xz")
-                || name.ends_with(".tar.bz2") || name.ends_with(".tgz")
+            if name.ends_with(".tar.gz")
+                || name.ends_with(".tar.xz")
+                || name.ends_with(".tar.bz2")
+                || name.ends_with(".tgz")
                 || name.ends_with(".zip")
             {
                 // Archives are not installers — but if user explicitly
@@ -224,10 +235,7 @@ pub fn get_silent_args(installer_type: InstallerType, install_dir: Option<&Path>
         }
         InstallerType::Msi => {
             // MSI is handled specially via msiexec, but include common props
-            let mut args = vec![
-                "/qn".to_string(),
-                "/norestart".to_string(),
-            ];
+            let mut args = vec!["/qn".to_string(), "/norestart".to_string()];
             if let Some(dir) = install_dir {
                 args.push(format!("INSTALLDIR=\"{}\"", dir.display()));
             }
@@ -302,10 +310,7 @@ pub fn execute_silent_installer(
 ) -> Result<InstallerResult> {
     // ── File validation ──────────────────────────────────────────────
     if !installer_path.exists() {
-        anyhow::bail!(
-            "Installer file not found: {}",
-            installer_path.display()
-        );
+        anyhow::bail!("Installer file not found: {}", installer_path.display());
     }
 
     let file_size = std::fs::metadata(installer_path)
@@ -360,15 +365,14 @@ pub fn execute_silent_installer(
         match child.try_wait() {
             Ok(Some(status)) => {
                 // Process exited — collect output for diagnostics
-                let output = child.wait_with_output()
-                    .unwrap_or_else(|_| {
-                        // Fallback: construct a minimal Output
-                        std::process::Output {
-                            status: status,
-                            stdout: Vec::new(),
-                            stderr: Vec::new(),
-                        }
-                    });
+                let output = child.wait_with_output().unwrap_or_else(|_| {
+                    // Fallback: construct a minimal Output
+                    std::process::Output {
+                        status,
+                        stdout: Vec::new(),
+                        stderr: Vec::new(),
+                    }
+                });
 
                 let exit_code = status.code().unwrap_or(-1);
                 let success = status.success() || is_acceptable_exit_code(exit_code);
@@ -376,7 +380,8 @@ pub fn execute_silent_installer(
                 if success {
                     info!(
                         "Installer completed successfully (exit code: {}, type: {}, {:.1}s)",
-                        exit_code, installer_type,
+                        exit_code,
+                        installer_type,
                         start.elapsed().as_secs_f64()
                     );
                     return Ok(InstallerResult {
@@ -393,7 +398,10 @@ pub fn execute_silent_installer(
 
                     warn!(
                         "Installer failed with exit code {} (type: {})\n  stdout: {}\n  stderr: {}",
-                        exit_code, installer_type, stdout_trunc.trim(), stderr_trunc.trim()
+                        exit_code,
+                        installer_type,
+                        stdout_trunc.trim(),
+                        stderr_trunc.trim()
                     );
                     return Ok(InstallerResult {
                         success: false,
@@ -408,7 +416,8 @@ pub fn execute_silent_installer(
                     // ── Timeout: kill the process ────────────────────
                     warn!(
                         "Installer timed out after {}s, killing process: {}",
-                        timeout_secs, installer_path.display()
+                        timeout_secs,
+                        installer_path.display()
                     );
                     let _ = child.kill();
                     let _ = child.wait(); // reap zombie
@@ -426,7 +435,8 @@ pub fn execute_silent_installer(
                 let _ = child.wait();
                 anyhow::bail!(
                     "Failed to wait for installer: {} ({})",
-                    installer_path.display(), e
+                    installer_path.display(),
+                    e
                 );
             }
         }
@@ -452,20 +462,27 @@ pub fn execute_silent_installer(
     if !installer_path.exists() {
         anyhow::bail!("Installer file not found: {}", installer_path.display());
     }
-    let file_size = std::fs::metadata(installer_path).map(|m| m.len()).unwrap_or(0);
+    let file_size = std::fs::metadata(installer_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
     if file_size == 0 {
-        anyhow::bail!("Installer file is empty (0 bytes): {}", installer_path.display());
+        anyhow::bail!(
+            "Installer file is empty (0 bytes): {}",
+            installer_path.display()
+        );
     }
 
     let installer_type = detect_from_file_type(file_type, installer_path);
     info!(
         "Executing Unix installer: {} (type: {}, size: {} bytes, timeout: {}s)",
-        installer_path.display(), installer_type, file_size, timeout_secs
+        installer_path.display(),
+        installer_type,
+        file_size,
+        timeout_secs
     );
 
-    let (program, arguments) = build_unix_command(
-        installer_path, user_args, install_dir, installer_type,
-    )?;
+    let (program, arguments) =
+        build_unix_command(installer_path, user_args, install_dir, installer_type)?;
 
     debug!("Running: {} {:?}", program, arguments);
 
@@ -486,26 +503,48 @@ pub fn execute_silent_installer(
                 let exit_code = status.code().unwrap_or(-1);
                 let success = status.success();
                 if success {
-                    info!("Unix installer completed successfully (exit code: {}, {:.1}s)",
-                        exit_code, start.elapsed().as_secs_f64());
-                    return Ok(InstallerResult { success: true, exit_code, installer_type });
+                    info!(
+                        "Unix installer completed successfully (exit code: {}, {:.1}s)",
+                        exit_code,
+                        start.elapsed().as_secs_f64()
+                    );
+                    return Ok(InstallerResult {
+                        success: true,
+                        exit_code,
+                        installer_type,
+                    });
                 } else {
-                    warn!("Unix installer failed with exit code {} (type: {})", exit_code, installer_type);
-                    return Ok(InstallerResult { success: false, exit_code, installer_type });
+                    warn!(
+                        "Unix installer failed with exit code {} (type: {})",
+                        exit_code, installer_type
+                    );
+                    return Ok(InstallerResult {
+                        success: false,
+                        exit_code,
+                        installer_type,
+                    });
                 }
             }
             Ok(None) => {
                 if start.elapsed() > timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    anyhow::bail!("Installer timed out after {}s: {}", timeout_secs, installer_path.display());
+                    anyhow::bail!(
+                        "Installer timed out after {}s: {}",
+                        timeout_secs,
+                        installer_path.display()
+                    );
                 }
                 std::thread::sleep(poll_interval);
             }
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                anyhow::bail!("Failed to wait for installer: {} ({})", installer_path.display(), e);
+                anyhow::bail!(
+                    "Failed to wait for installer: {} ({})",
+                    installer_path.display(),
+                    e
+                );
             }
         }
     }
@@ -546,10 +585,10 @@ fn build_unix_command(
             let target = install_dir
                 .map(|d| d.to_string_lossy().to_string())
                 .unwrap_or_else(|| "/".to_string());
-            Ok(("installer".to_string(), vec![
-                "-pkg".to_string(), path_str,
-                "-target".to_string(), target,
-            ]))
+            Ok((
+                "installer".to_string(),
+                vec!["-pkg".to_string(), path_str, "-target".to_string(), target],
+            ))
         }
         InstallerType::Dmg => {
             // Mount DMG, copy .app to /Applications, unmount
@@ -602,14 +641,20 @@ pub fn execute_with_config(
     if !installer_path.exists() {
         anyhow::bail!("Installer file not found: {}", installer_path.display());
     }
-    let file_size = std::fs::metadata(installer_path).map(|m| m.len()).unwrap_or(0);
+    let file_size = std::fs::metadata(installer_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
     if file_size == 0 {
-        anyhow::bail!("Installer file is empty (0 bytes): {}", installer_path.display());
+        anyhow::bail!(
+            "Installer file is empty (0 bytes): {}",
+            installer_path.display()
+        );
     }
 
     info!(
         "Executing installer with custom config: {} ({} bytes)",
-        installer_path.display(), file_size
+        installer_path.display(),
+        file_size
     );
 
     // ── Custom signature detection (for logging) ────────────────────
@@ -641,7 +686,8 @@ pub fn execute_with_config(
         if !status.success() {
             warn!(
                 "Pre-install command exited with code {}: {}",
-                status.code().unwrap_or(-1), cmd
+                status.code().unwrap_or(-1),
+                cmd
             );
             // Continue anyway — some pre-install commands may fail harmlessly
         }
@@ -651,8 +697,14 @@ pub fn execute_with_config(
     let args_str = if let Some(ref custom_args) = config.args {
         // Substitute placeholders: {dir} and {file}
         let substituted = custom_args
-            .replace("{dir}", install_dir.map(|p| p.to_string_lossy().to_string()).as_deref().unwrap_or(""))
-            .replace("{file}", &installer_path.to_string_lossy().to_string());
+            .replace(
+                "{dir}",
+                install_dir
+                    .map(|p| p.to_string_lossy().to_string())
+                    .as_deref()
+                    .unwrap_or(""),
+            )
+            .replace("{file}", installer_path.to_string_lossy().as_ref());
         Some(substituted)
     } else {
         None
@@ -665,7 +717,10 @@ pub fn execute_with_config(
     let working_dir = if let Some(ref wd) = config.working_dir {
         std::path::PathBuf::from(wd)
     } else {
-        installer_path.parent().unwrap_or(installer_path).to_path_buf()
+        installer_path
+            .parent()
+            .unwrap_or(installer_path)
+            .to_path_buf()
     };
 
     // ── Build and execute command ────────────────────────────────────
@@ -749,7 +804,8 @@ pub fn execute_with_config(
                 if !is_success {
                     anyhow::bail!(
                         "Elevated installer failed with exit code {} (PID: {})",
-                        exit_code, pid
+                        exit_code,
+                        pid
                     );
                 }
 
@@ -774,7 +830,8 @@ pub fn execute_with_config(
                     .output();
                 anyhow::bail!(
                     "Elevated installer timed out after {} seconds (PID: {})",
-                    timeout, pid
+                    timeout,
+                    pid
                 );
             }
             std::thread::sleep(poll_interval);
@@ -814,7 +871,9 @@ pub fn execute_with_config(
                     let stderr_preview = stderr.chars().take(500).collect::<String>();
                     anyhow::bail!(
                         "Installer failed with exit code {}.\nstdout: {}\nstderr: {}",
-                        exit_code, stdout_preview, stderr_preview
+                        exit_code,
+                        stdout_preview,
+                        stderr_preview
                     );
                 }
 
@@ -858,7 +917,8 @@ pub fn execute_with_config(
                 let _ = child.wait();
                 anyhow::bail!(
                     "Failed to wait for installer: {} ({})",
-                    installer_path.display(), e
+                    installer_path.display(),
+                    e
                 );
             }
         }
@@ -881,13 +941,21 @@ pub fn execute_with_config(
     if !installer_path.exists() {
         anyhow::bail!("Installer file not found: {}", installer_path.display());
     }
-    let file_size = std::fs::metadata(installer_path).map(|m| m.len()).unwrap_or(0);
+    let file_size = std::fs::metadata(installer_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
     if file_size == 0 {
-        anyhow::bail!("Installer file is empty (0 bytes): {}", installer_path.display());
+        anyhow::bail!(
+            "Installer file is empty (0 bytes): {}",
+            installer_path.display()
+        );
     }
 
-    info!("Executing Unix installer with custom config: {} ({} bytes)",
-        installer_path.display(), file_size);
+    info!(
+        "Executing Unix installer with custom config: {} ({} bytes)",
+        installer_path.display(),
+        file_size
+    );
 
     // Kill processes before install
     for proc_name in &config.kill_processes {
@@ -900,16 +968,25 @@ pub fn execute_with_config(
         let status = unix_run_shell_command(cmd)
             .with_context(|| format!("Failed to run pre-install command: {}", cmd))?;
         if !status.success() {
-            warn!("Pre-install command exited with code {}: {}",
-                status.code().unwrap_or(-1), cmd);
+            warn!(
+                "Pre-install command exited with code {}: {}",
+                status.code().unwrap_or(-1),
+                cmd
+            );
         }
     }
 
     // Build arguments with placeholder substitution
     let args_str = if let Some(ref custom_args) = config.args {
         let substituted = custom_args
-            .replace("{dir}", install_dir.map(|p| p.to_string_lossy().to_string()).as_deref().unwrap_or(""))
-            .replace("{file}", &installer_path.to_string_lossy().to_string());
+            .replace(
+                "{dir}",
+                install_dir
+                    .map(|p| p.to_string_lossy().to_string())
+                    .as_deref()
+                    .unwrap_or(""),
+            )
+            .replace("{file}", installer_path.to_string_lossy().as_ref());
         Some(substituted)
     } else {
         None
@@ -923,7 +1000,11 @@ pub fn execute_with_config(
         vec![]
     };
 
-    debug!("Unix installer command: {} {}", program, arguments.join(" "));
+    debug!(
+        "Unix installer command: {} {}",
+        program,
+        arguments.join(" ")
+    );
 
     let mut cmd = std::process::Command::new(&program);
     cmd.args(&arguments)
@@ -939,7 +1020,8 @@ pub fn execute_with_config(
     let needs_elevation = config.elevate.unwrap_or(false);
     if needs_elevation {
         cmd = std::process::Command::new("sudo");
-        cmd.arg(&program).args(&arguments)
+        cmd.arg(&program)
+            .args(&arguments)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
         for (key, value) in &config.env {
@@ -947,9 +1029,9 @@ pub fn execute_with_config(
         }
     }
 
-    let mut child = cmd.spawn().with_context(|| {
-        format!("Failed to start: {} {}", program, arguments.join(" "))
-    })?;
+    let mut child = cmd
+        .spawn()
+        .with_context(|| format!("Failed to start: {} {}", program, arguments.join(" ")))?;
 
     let timeout_dur = std::time::Duration::from_secs(timeout);
     let start = std::time::Instant::now();
@@ -997,16 +1079,22 @@ pub fn execute_with_config(
                 if start.elapsed() > timeout_dur {
                     let _ = child.kill();
                     let _ = child.wait();
-                    anyhow::bail!("Unix installer timed out after {}s: {}",
-                        timeout, installer_path.display());
+                    anyhow::bail!(
+                        "Unix installer timed out after {}s: {}",
+                        timeout,
+                        installer_path.display()
+                    );
                 }
                 std::thread::sleep(poll_interval);
             }
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                anyhow::bail!("Failed to wait for installer: {} ({})",
-                    installer_path.display(), e);
+                anyhow::bail!(
+                    "Failed to wait for installer: {} ({})",
+                    installer_path.display(),
+                    e
+                );
             }
         }
     }
@@ -1046,14 +1134,16 @@ fn spawn_elevated(
     }
 
     // Build wide strings for ShellExecuteW
-    let program_wide: Vec<u16> = OsStr::new(program)
-        .encode_wide().chain(Some(0)).collect();
+    let program_wide: Vec<u16> = OsStr::new(program).encode_wide().chain(Some(0)).collect();
     let args_wide: Vec<u16> = OsStr::new(&arguments.join(" "))
-        .encode_wide().chain(Some(0)).collect();
-    let verb_wide: Vec<u16> = OsStr::new("runas")
-        .encode_wide().chain(Some(0)).collect();
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    let verb_wide: Vec<u16> = OsStr::new("runas").encode_wide().chain(Some(0)).collect();
     let dir_wide: Vec<u16> = OsStr::new(&working_dir.to_string_lossy().to_string())
-        .encode_wide().chain(Some(0)).collect();
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
 
     let result = unsafe {
         windows::Win32::UI::Shell::ShellExecuteW(
@@ -1083,7 +1173,7 @@ fn spawn_elevated(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
 
-    for pid in find_process_by_name(&exe_name) {
+    if let Some(pid) = find_process_by_name(&exe_name).into_iter().next() {
         return Ok(pid);
     }
 
@@ -1096,7 +1186,13 @@ fn spawn_elevated(
 fn find_process_by_name(name: &str) -> Vec<u32> {
     use std::process::Command;
     let output = Command::new("tasklist")
-        .args(["/FI", &format!("IMAGENAME eq {}", name), "/FO", "CSV", "/NH"])
+        .args([
+            "/FI",
+            &format!("IMAGENAME eq {}", name),
+            "/FO",
+            "CSV",
+            "/NH",
+        ])
         .output()
         .ok();
 
@@ -1173,7 +1269,8 @@ fn run_post_install_cmd(cmd: &str) {
         Ok(s) if !s.success() => {
             warn!(
                 "Post-install command exited with code {}: {}",
-                s.code().unwrap_or(-1), cmd
+                s.code().unwrap_or(-1),
+                cmd
             );
         }
         Err(e) => {
@@ -1230,7 +1327,11 @@ fn kill_process_by_name(name: &str) {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             } else {
                 // taskkill returns non-zero if process not found — that's OK
-                debug!("Process {} not running or could not be terminated: {}", proc_name, stdout.trim());
+                debug!(
+                    "Process {} not running or could not be terminated: {}",
+                    proc_name,
+                    stdout.trim()
+                );
             }
         }
         Err(e) => {
@@ -1262,7 +1363,10 @@ fn verify_installed_files(install_dir: Option<&Path>, verify_files: &[String]) -
             missing.join(", ")
         );
     }
-    info!("Post-install verification passed ({} files checked)", verify_files.len());
+    info!(
+        "Post-install verification passed ({} files checked)",
+        verify_files.len()
+    );
     Ok(())
 }
 
@@ -1278,7 +1382,8 @@ fn add_directory_to_path(dir: &Path) -> Result<()> {
 
     let dir_str = dir.to_string_lossy().to_string();
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let env_key = hkcu.open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
+    let env_key = hkcu
+        .open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
         .context("Failed to open Environment registry key")?;
 
     let current_path: String = env_key.get_value("Path").unwrap_or_default();
@@ -1286,7 +1391,10 @@ fn add_directory_to_path(dir: &Path) -> Result<()> {
 
     // Check if already in PATH (case-insensitive on Windows)
     let dir_lower = dir_str.to_lowercase();
-    if dirs.iter().any(|d| d.trim_end_matches('\\').to_lowercase() == dir_lower) {
+    if dirs
+        .iter()
+        .any(|d| d.trim_end_matches('\\').to_lowercase() == dir_lower)
+    {
         debug!("Directory already in PATH: {}", dir_str);
         return Ok(());
     }
@@ -1300,7 +1408,8 @@ fn add_directory_to_path(dir: &Path) -> Result<()> {
         format!("{};{}", current_path, dir_str)
     };
 
-    env_key.set_value("Path", &new_path)
+    env_key
+        .set_value("Path", &new_path)
         .context("Failed to write PATH to registry")?;
 
     // Broadcast WM_SETTINGCHANGE so other apps pick up the change
@@ -1348,7 +1457,11 @@ fn run_shell_command(cmd: &str) -> std::io::Result<std::process::ExitStatus> {
         // Then encode it as UTF-16LE base64 for -EncodedCommand
         let script = extract_ps_script(trimmed);
         let encoded = encode_utf16le_base64(&script);
-        let exe = if trimmed.starts_with("pwsh") { "pwsh.exe" } else { "powershell.exe" };
+        let exe = if trimmed.starts_with("pwsh") {
+            "pwsh.exe"
+        } else {
+            "powershell.exe"
+        };
         std::process::Command::new(exe)
             .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
             .stdout(std::process::Stdio::null())
@@ -1392,15 +1505,11 @@ fn extract_ps_script(cmd: &str) -> String {
 /// Encode a string as UTF-16LE then base64 (for PowerShell -EncodedCommand).
 #[cfg(target_os = "windows")]
 fn encode_utf16le_base64(s: &str) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-    let utf16: Vec<u8> = s
-        .encode_utf16()
-        .flat_map(|c| c.to_le_bytes())
-        .collect();
+    let utf16: Vec<u8> = s.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
 
-    let mut out = String::with_capacity((utf16.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(utf16.len().div_ceil(3) * 4);
     for chunk in utf16.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
@@ -1514,7 +1623,7 @@ fn is_acceptable_exit_code(code: i32) -> bool {
         | 1641 // MSI: success, reboot initiated
         | 1605 // MSI: product not installed (uninstall context)
         | 1638 // MSI: product is already installed
-        | 1    // Generic "already installed" for some NSIS installers
+        | 1 // Generic "already installed" for some NSIS installers
     )
 }
 
@@ -1584,7 +1693,10 @@ fn unix_verify_installed_files(install_dir: Option<&Path>, verify_files: &[Strin
             missing.join(", ")
         );
     }
-    info!("Post-install verification passed ({} files checked)", verify_files.len());
+    info!(
+        "Post-install verification passed ({} files checked)",
+        verify_files.len()
+    );
     Ok(())
 }
 
@@ -1702,10 +1814,7 @@ mod tests {
     #[test]
     fn test_detect_from_file_type_hint() {
         let path = Path::new("setup.exe");
-        assert_eq!(
-            detect_from_file_type(Some("msi"), path),
-            InstallerType::Msi
-        );
+        assert_eq!(detect_from_file_type(Some("msi"), path), InstallerType::Msi);
         assert_eq!(
             detect_from_file_type(Some("nsis"), path),
             InstallerType::Nsis
@@ -1724,7 +1833,8 @@ mod tests {
     fn test_detect_from_binary_msi() {
         // Create a temp file with OLE header
         let mut tmp = NamedTempFile::new().unwrap();
-        tmp.write_all(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]).unwrap();
+        tmp.write_all(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+            .unwrap();
         tmp.flush().unwrap();
         assert_eq!(detect_installer_type(tmp.path()), InstallerType::Msi);
     }
@@ -1732,9 +1842,13 @@ mod tests {
     #[test]
     fn test_detect_from_binary_7z_sfx() {
         let mut tmp = NamedTempFile::new().unwrap();
-        tmp.write_all(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]).unwrap();
+        tmp.write_all(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])
+            .unwrap();
         tmp.flush().unwrap();
-        assert_eq!(detect_installer_type(tmp.path()), InstallerType::SevenZipSfx);
+        assert_eq!(
+            detect_installer_type(tmp.path()),
+            InstallerType::SevenZipSfx
+        );
     }
 
     #[test]
@@ -1848,9 +1962,7 @@ mod tests {
     #[test]
     fn test_build_command_line_msi() {
         let path = Path::new("C:\\temp\\setup.msi");
-        let (prog, args) = build_command_line(
-            path, None, None, None, InstallerType::Msi
-        ).unwrap();
+        let (prog, args) = build_command_line(path, None, None, None, InstallerType::Msi).unwrap();
         assert_eq!(prog, "msiexec.exe");
         assert!(args.contains(&"/i".to_string()));
         assert!(args.contains(&"/qn".to_string()));
@@ -1860,9 +1972,7 @@ mod tests {
     #[test]
     fn test_build_command_line_exe_auto_detect() {
         let path = Path::new("C:\\temp\\setup.exe");
-        let (prog, args) = build_command_line(
-            path, None, None, None, InstallerType::Nsis
-        ).unwrap();
+        let (prog, args) = build_command_line(path, None, None, None, InstallerType::Nsis).unwrap();
         assert_eq!(prog, "C:\\temp\\setup.exe");
         assert_eq!(args, vec!["/S"]);
     }
@@ -1871,8 +1981,13 @@ mod tests {
     fn test_build_command_line_exe_user_args() {
         let path = Path::new("C:\\temp\\setup.exe");
         let (prog, args) = build_command_line(
-            path, Some("/quiet /norestart"), None, None, InstallerType::Nsis
-        ).unwrap();
+            path,
+            Some("/quiet /norestart"),
+            None,
+            None,
+            InstallerType::Nsis,
+        )
+        .unwrap();
         assert_eq!(prog, "C:\\temp\\setup.exe");
         assert_eq!(args, vec!["/quiet", "/norestart"]);
     }
@@ -1999,8 +2114,13 @@ mod tests {
     fn test_build_command_line_msi_with_user_args() {
         let path = Path::new("C:\\temp\\setup.msi");
         let (prog, args) = build_command_line(
-            path, Some("INSTALLDIR=\"C:\\My App\" /qn"), None, None, InstallerType::Msi
-        ).unwrap();
+            path,
+            Some("INSTALLDIR=\"C:\\My App\" /qn"),
+            None,
+            None,
+            InstallerType::Msi,
+        )
+        .unwrap();
         assert_eq!(prog, "msiexec.exe");
         // Should have base msiexec args + user args
         assert!(args.contains(&"/i".to_string()));
@@ -2011,8 +2131,13 @@ mod tests {
     fn test_build_command_line_msi_with_install_dir() {
         let path = Path::new("C:\\temp\\setup.msi");
         let (prog, args) = build_command_line(
-            path, None, None, Some(Path::new("C:\\MyApp")), InstallerType::Msi
-        ).unwrap();
+            path,
+            None,
+            None,
+            Some(Path::new("C:\\MyApp")),
+            InstallerType::Msi,
+        )
+        .unwrap();
         assert_eq!(prog, "msiexec.exe");
         assert!(args.iter().any(|a| a.contains("INSTALLDIR")));
     }
@@ -2027,9 +2152,18 @@ mod tests {
     #[test]
     fn test_detect_from_file_type_case_insensitive() {
         let path = Path::new("setup.exe");
-        assert_eq!(detect_from_file_type(Some("NSIS"), path), InstallerType::Nsis);
-        assert_eq!(detect_from_file_type(Some("Nsis"), path), InstallerType::Nsis);
-        assert_eq!(detect_from_file_type(Some("INNOSETUP"), path), InstallerType::InnoSetup);
+        assert_eq!(
+            detect_from_file_type(Some("NSIS"), path),
+            InstallerType::Nsis
+        );
+        assert_eq!(
+            detect_from_file_type(Some("Nsis"), path),
+            InstallerType::Nsis
+        );
+        assert_eq!(
+            detect_from_file_type(Some("INNOSETUP"), path),
+            InstallerType::InnoSetup
+        );
         assert_eq!(detect_from_file_type(Some("MSI"), path), InstallerType::Msi);
     }
 
@@ -2040,7 +2174,11 @@ mod tests {
         let result = execute_silent_installer(path, None, None, None, 30);
         assert!(result.is_err());
         let err_msg = result.unwrap_err().to_string();
-        assert!(err_msg.contains("not found"), "Error should mention file not found: {}", err_msg);
+        assert!(
+            err_msg.contains("not found"),
+            "Error should mention file not found: {}",
+            err_msg
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -2051,7 +2189,11 @@ mod tests {
         let result = execute_silent_installer(tmp.path(), None, None, None, 30);
         assert!(result.is_err());
         let err_msg = result.unwrap_err().to_string();
-        assert!(err_msg.contains("empty"), "Error should mention empty file: {}", err_msg);
+        assert!(
+            err_msg.contains("empty"),
+            "Error should mention empty file: {}",
+            err_msg
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -2078,7 +2220,11 @@ mod tests {
         let result = verify_installed_files(Some(tmp.path()), &files);
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("missing.dll"), "Error should list missing file: {}", err);
+        assert!(
+            err.contains("missing.dll"),
+            "Error should list missing file: {}",
+            err
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -2116,7 +2262,10 @@ mod tests {
             kill_processes = ["notepad++", "code.exe", "MyApp"]
         "#;
         let config: velocity_config::InstallerConfig = toml::from_str(toml).unwrap();
-        assert_eq!(config.kill_processes, vec!["notepad++", "code.exe", "MyApp"]);
+        assert_eq!(
+            config.kill_processes,
+            vec!["notepad++", "code.exe", "MyApp"]
+        );
     }
 
     // ── Unix installer type detection tests ────────────────────────────
@@ -2173,11 +2322,23 @@ mod tests {
     fn test_detect_from_file_type_unix_types() {
         let path = Path::new("installer.bin");
         assert_eq!(detect_from_file_type(Some("deb"), path), InstallerType::Deb);
-        assert_eq!(detect_from_file_type(Some("debian"), path), InstallerType::Deb);
+        assert_eq!(
+            detect_from_file_type(Some("debian"), path),
+            InstallerType::Deb
+        );
         assert_eq!(detect_from_file_type(Some("rpm"), path), InstallerType::Rpm);
-        assert_eq!(detect_from_file_type(Some("redhat"), path), InstallerType::Rpm);
-        assert_eq!(detect_from_file_type(Some("sh"), path), InstallerType::ShellScript);
-        assert_eq!(detect_from_file_type(Some("shell"), path), InstallerType::ShellScript);
+        assert_eq!(
+            detect_from_file_type(Some("redhat"), path),
+            InstallerType::Rpm
+        );
+        assert_eq!(
+            detect_from_file_type(Some("sh"), path),
+            InstallerType::ShellScript
+        );
+        assert_eq!(
+            detect_from_file_type(Some("shell"), path),
+            InstallerType::ShellScript
+        );
         assert_eq!(detect_from_file_type(Some("pkg"), path), InstallerType::Pkg);
         assert_eq!(detect_from_file_type(Some("dmg"), path), InstallerType::Dmg);
     }

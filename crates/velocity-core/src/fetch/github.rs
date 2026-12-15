@@ -1,9 +1,9 @@
 //! GitHub API client for fetching release information.
 
+use super::{hardened_agent, match_glob, ReleaseAsset, VersionInfo, VersionResolver};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use tracing::warn;
-use super::{VersionInfo, ReleaseAsset, VersionResolver, match_glob, hardened_agent};
 
 /// GitHub API client for fetching release information.
 pub struct GitHubClient {
@@ -43,17 +43,23 @@ impl GitHubClient {
     }
 
     fn make_request(&self, endpoint: &str) -> Result<ureq::Response> {
-        let url = format!("{}/repos/{}/{}{}", self.api_url, self.owner, self.repo, endpoint);
-        
-        let mut req = self.client.get(&url)
+        let url = format!(
+            "{}/repos/{}/{}{}",
+            self.api_url, self.owner, self.repo, endpoint
+        );
+
+        let mut req = self
+            .client
+            .get(&url)
             .set("User-Agent", "Velocity-Installer/1.0")
             .set("Accept", "application/vnd.github.v3+json");
-        
+
         if let Some(ref token) = self.auth_token {
             req = req.set("Authorization", &format!("token {}", token));
         }
-        
-        let response = req.call()
+
+        let response = req
+            .call()
             .with_context(|| format!("Failed to fetch from GitHub API: {}", url))?;
 
         // Check rate limit headers and warn if running low
@@ -61,9 +67,15 @@ impl GitHubClient {
             if let Ok(remaining) = remaining.parse::<u64>() {
                 if remaining < 10 {
                     if let Some(reset) = response.header("X-RateLimit-Reset") {
-                        warn!("GitHub API rate limit low: {} requests remaining. Resets at {}", remaining, reset);
+                        warn!(
+                            "GitHub API rate limit low: {} requests remaining. Resets at {}",
+                            remaining, reset
+                        );
                     } else {
-                        warn!("GitHub API rate limit low: {} requests remaining", remaining);
+                        warn!(
+                            "GitHub API rate limit low: {} requests remaining",
+                            remaining
+                        );
                     }
                 }
             }
@@ -132,8 +144,15 @@ impl VersionResolver for GitHubClient {
         Ok(release.into())
     }
 
-    fn find_asset<'a>(&self, version_info: &'a VersionInfo, pattern: &str) -> Option<&'a ReleaseAsset> {
-        version_info.assets.iter().find(|asset| match_glob(pattern, &asset.name))
+    fn find_asset<'a>(
+        &self,
+        version_info: &'a VersionInfo,
+        pattern: &str,
+    ) -> Option<&'a ReleaseAsset> {
+        version_info
+            .assets
+            .iter()
+            .find(|asset| match_glob(pattern, &asset.name))
     }
 }
 
@@ -154,7 +173,12 @@ mod tests {
 
     #[test]
     fn test_github_client_with_custom_api_url() {
-        let client = GitHubClient::new("owner/repo", Some("https://github.example.com/api/v3"), None).unwrap();
+        let client = GitHubClient::new(
+            "owner/repo",
+            Some("https://github.example.com/api/v3"),
+            None,
+        )
+        .unwrap();
         assert_eq!(client.api_url, "https://github.example.com/api/v3");
     }
 
@@ -166,7 +190,12 @@ mod tests {
 
     #[test]
     fn test_github_client_trailing_slash_api_url() {
-        let client = GitHubClient::new("owner/repo", Some("https://github.example.com/api/v3/"), None).unwrap();
+        let client = GitHubClient::new(
+            "owner/repo",
+            Some("https://github.example.com/api/v3/"),
+            None,
+        )
+        .unwrap();
         assert_eq!(client.api_url, "https://github.example.com/api/v3");
     }
 
@@ -214,8 +243,14 @@ mod tests {
 
         assert_eq!(version_info.version, "v1.2.3");
         assert_eq!(version_info.name.as_deref(), Some("Release 1.2.3"));
-        assert_eq!(version_info.body.as_deref(), Some("Bug fixes and improvements"));
-        assert_eq!(version_info.published_at.as_deref(), Some("2026-01-15T10:00:00Z"));
+        assert_eq!(
+            version_info.body.as_deref(),
+            Some("Bug fixes and improvements")
+        );
+        assert_eq!(
+            version_info.published_at.as_deref(),
+            Some("2026-01-15T10:00:00Z")
+        );
         assert_eq!(version_info.assets.len(), 2);
         assert_eq!(version_info.assets[0].name, "myapp-v1.2.3-win-x64.zip");
         assert_eq!(version_info.assets[0].size, 12345678);

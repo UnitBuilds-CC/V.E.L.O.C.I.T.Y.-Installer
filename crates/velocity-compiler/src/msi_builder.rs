@@ -37,6 +37,7 @@ fn insert_row(builder: &mut VelocityMsi, table: &str, row: Vec<Value>) -> Result
 }
 
 /// Helper: substitute Velocity variables in command strings
+#[allow(dead_code)]
 fn substitute_vars(cmd: &str, manifest: &VelocityManifest, install_dir: &str) -> String {
     cmd.replace("{version}", &manifest.app.version)
         .replace("{app}", install_dir)
@@ -113,11 +114,14 @@ pub fn build_msi(manifest: &VelocityManifest, options: &MsiOptions) -> Result<Ms
     // Generate deterministic GUIDs using SHA-1 hash
     // This ensures the same product+version always gets the same ProductCode,
     // allowing uninstall via the MSI file even after rebuilds.
-    use sha1::{Sha1, Digest};
-    
+    use sha1::{Digest, Sha1};
+
     // ProductCode: deterministic based on name + version + arch
     // Format: {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} (uppercase with braces)
-    let product_code_input = format!("{} {} {}", manifest.app.name, manifest.app.version, options.architecture);
+    let product_code_input = format!(
+        "{} {} {}",
+        manifest.app.name, manifest.app.version, options.architecture
+    );
     let mut hasher = Sha1::new();
     hasher.update(product_code_input.as_bytes());
     let hash = hasher.finalize();
@@ -129,24 +133,21 @@ pub fn build_msi(manifest: &VelocityManifest, options: &MsiOptions) -> Result<Ms
         u16::from_be_bytes([hash[8], hash[9]]) & 0x3FFF | 0x8000, // Variant 1
         u64::from_be_bytes([0, 0, hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]])
     );
-    
+
     // UpgradeCode: deterministic based on name only (stays same across versions)
-    let upgrade_code = options
-        .upgrade_code
-        .clone()
-        .unwrap_or_else(|| {
-            let mut hasher = Sha1::new();
-            hasher.update(format!("{}-upgrade", manifest.app.name).as_bytes());
-            let hash = hasher.finalize();
-            format!(
-                "{{{:08X}-{:04X}-{:04X}-{:04X}-{:012X}}}",
-                u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]]),
-                u16::from_be_bytes([hash[4], hash[5]]),
-                u16::from_be_bytes([hash[6], hash[7]]) & 0x0FFF | 0x5000,
-                u16::from_be_bytes([hash[8], hash[9]]) & 0x3FFF | 0x8000,
-                u64::from_be_bytes([0, 0, hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]])
-            )
-        });
+    let upgrade_code = options.upgrade_code.clone().unwrap_or_else(|| {
+        let mut hasher = Sha1::new();
+        hasher.update(format!("{}-upgrade", manifest.app.name).as_bytes());
+        let hash = hasher.finalize();
+        format!(
+            "{{{:08X}-{:04X}-{:04X}-{:04X}-{:012X}}}",
+            u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]]),
+            u16::from_be_bytes([hash[4], hash[5]]),
+            u16::from_be_bytes([hash[6], hash[7]]) & 0x0FFF | 0x5000,
+            u16::from_be_bytes([hash[8], hash[9]]) & 0x3FFF | 0x8000,
+            u64::from_be_bytes([0, 0, hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]])
+        )
+    });
 
     info!("ProductCode: {}", product_code);
     info!("UpgradeCode: {}", upgrade_code);
@@ -243,171 +244,282 @@ pub fn build_msi(manifest: &VelocityManifest, options: &MsiOptions) -> Result<Ms
 /// Create all required MSI database tables.
 fn create_msi_tables(builder: &mut VelocityMsi) -> Result<()> {
     // Property table
-    builder.create_table("Property", vec![
-        Column::build("Property").string(72).primary_key().build(),
-        Column::build("Value").string(255).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Property table: {}", e)))?;
+    builder
+        .create_table(
+            "Property",
+            vec![
+                Column::build("Property").string(72).primary_key().build(),
+                Column::build("Value").string(255).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Property table: {}", e)))?;
 
     // Directory table
-    builder.create_table("Directory", vec![
-        Column::build("Directory").string(72).primary_key().build(),
-        Column::build("Directory_Parent").string(72).nullable().build(),
-        Column::build("DefaultDir").string(255).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Directory table: {}", e)))?;
+    builder
+        .create_table(
+            "Directory",
+            vec![
+                Column::build("Directory").string(72).primary_key().build(),
+                Column::build("Directory_Parent")
+                    .string(72)
+                    .nullable()
+                    .build(),
+                Column::build("DefaultDir").string(255).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Directory table: {}", e)))?;
 
     // Component table (Directory_ and Attributes are NOT nullable per MSI spec)
-    builder.create_table("Component", vec![
-        Column::build("Component").string(72).primary_key().build(),
-        Column::build("ComponentId").string(38).nullable().build(),
-        Column::build("Directory_").string(72).build(),         // NOT nullable per MSI spec
-        Column::build("Attributes").int16().build(),            // NOT nullable per MSI spec
-        Column::build("Condition").string(255).nullable().build(),
-        Column::build("KeyPath").string(72).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Component table: {}", e)))?;
+    builder
+        .create_table(
+            "Component",
+            vec![
+                Column::build("Component").string(72).primary_key().build(),
+                Column::build("ComponentId").string(38).nullable().build(),
+                Column::build("Directory_").string(72).build(), // NOT nullable per MSI spec
+                Column::build("Attributes").int16().build(),    // NOT nullable per MSI spec
+                Column::build("Condition").string(255).nullable().build(),
+                Column::build("KeyPath").string(72).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Component table: {}", e)))?;
 
     // File table (8 columns matching Windows Installer reference schema)
-    builder.create_table("File", vec![
-        Column::build("File").string(72).primary_key().build(),
-        Column::build("Component_").string(72).build(),
-        Column::build("FileName").string(255).build(),
-        Column::build("FileSize").int32().build(),
-        Column::build("Version").string(72).nullable().build(),
-        Column::build("Language").string(20).nullable().build(),
-        Column::build("Attributes").int16().nullable().build(),
-        Column::build("Sequence").int32().build(),
-    ]).map_err(|e| CompilerError::Other(format!("File table: {}", e)))?;
+    builder
+        .create_table(
+            "File",
+            vec![
+                Column::build("File").string(72).primary_key().build(),
+                Column::build("Component_").string(72).build(),
+                Column::build("FileName").string(255).build(),
+                Column::build("FileSize").int32().build(),
+                Column::build("Version").string(72).nullable().build(),
+                Column::build("Language").string(20).nullable().build(),
+                Column::build("Attributes").int16().nullable().build(),
+                Column::build("Sequence").int32().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("File table: {}", e)))?;
 
     // Media table (6 columns matching Windows Installer reference schema)
-    builder.create_table("Media", vec![
-        Column::build("DiskId").int16().primary_key().build(),
-        Column::build("LastSequence").int32().build(),
-        Column::build("DiskPrompt").string(255).nullable().build(),
-        Column::build("VolumeLabel").string(32).nullable().build(),
-        Column::build("Cabinet").string(255).nullable().build(),
-        Column::build("Source").string(72).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Media table: {}", e)))?;
+    builder
+        .create_table(
+            "Media",
+            vec![
+                Column::build("DiskId").int16().primary_key().build(),
+                Column::build("LastSequence").int32().build(),
+                Column::build("DiskPrompt").string(255).nullable().build(),
+                Column::build("VolumeLabel").string(32).nullable().build(),
+                Column::build("Cabinet").string(255).nullable().build(),
+                Column::build("Source").string(72).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Media table: {}", e)))?;
 
     // Feature table (Level and Attributes are NOT nullable per MSI spec)
-    builder.create_table("Feature", vec![
-        Column::build("Feature").string(38).primary_key().build(),
-        Column::build("Feature_Parent").string(38).nullable().build(),
-        Column::build("Title").string(64).nullable().build(),
-        Column::build("Description").string(255).nullable().build(),
-        Column::build("Display").int16().nullable().build(),
-        Column::build("Level").int16().build(),              // NOT nullable per MSI spec
-        Column::build("Directory_").string(72).nullable().build(),
-        Column::build("Attributes").int16().build(),         // NOT nullable per MSI spec
-    ]).map_err(|e| CompilerError::Other(format!("Feature table: {}", e)))?;
+    builder
+        .create_table(
+            "Feature",
+            vec![
+                Column::build("Feature").string(38).primary_key().build(),
+                Column::build("Feature_Parent")
+                    .string(38)
+                    .nullable()
+                    .build(),
+                Column::build("Title").string(64).nullable().build(),
+                Column::build("Description").string(255).nullable().build(),
+                Column::build("Display").int16().nullable().build(),
+                Column::build("Level").int16().build(), // NOT nullable per MSI spec
+                Column::build("Directory_").string(72).nullable().build(),
+                Column::build("Attributes").int16().build(), // NOT nullable per MSI spec
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Feature table: {}", e)))?;
 
     // FeatureComponents table
-    builder.create_table("FeatureComponents", vec![
-        Column::build("Feature_").string(38).primary_key().build(),
-        Column::build("Component_").string(72).primary_key().build(),
-    ]).map_err(|e| CompilerError::Other(format!("FeatureComponents table: {}", e)))?;
+    builder
+        .create_table(
+            "FeatureComponents",
+            vec![
+                Column::build("Feature_").string(38).primary_key().build(),
+                Column::build("Component_").string(72).primary_key().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("FeatureComponents table: {}", e)))?;
 
     // Registry table (Root, Key, Component_ NOT nullable per MSI spec)
-    builder.create_table("Registry", vec![
-        Column::build("Registry").string(72).primary_key().build(),
-        Column::build("Root").int16().build(),                  // NOT nullable per MSI spec
-        Column::build("Key").string(255).build(),               // NOT nullable per MSI spec
-        Column::build("Name").string(255).nullable().build(),
-        Column::build("Value").string(255).nullable().build(),
-        Column::build("Component_").string(72).build(),         // NOT nullable per MSI spec
-    ]).map_err(|e| CompilerError::Other(format!("Registry table: {}", e)))?;
+    builder
+        .create_table(
+            "Registry",
+            vec![
+                Column::build("Registry").string(72).primary_key().build(),
+                Column::build("Root").int16().build(), // NOT nullable per MSI spec
+                Column::build("Key").string(255).build(), // NOT nullable per MSI spec
+                Column::build("Name").string(255).nullable().build(),
+                Column::build("Value").string(255).nullable().build(),
+                Column::build("Component_").string(72).build(), // NOT nullable per MSI spec
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Registry table: {}", e)))?;
 
     // Shortcut table
-    builder.create_table("Shortcut", vec![
-        Column::build("Shortcut").string(72).primary_key().build(),
-        Column::build("Directory_").string(72).nullable().build(),
-        Column::build("Name").string(128).nullable().build(),
-        Column::build("Component_").string(72).nullable().build(),
-        Column::build("Target").string(255).nullable().build(),
-        Column::build("Arguments").string(255).nullable().build(),
-        Column::build("Description").string(255).nullable().build(),
-        Column::build("Hotkey").int16().nullable().build(),
-        Column::build("Icon_").string(72).nullable().build(),
-        Column::build("IconIndex").int16().nullable().build(),
-        Column::build("ShowCmd").int16().nullable().build(),
-        Column::build("WkDir").string(72).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Shortcut table: {}", e)))?;
+    builder
+        .create_table(
+            "Shortcut",
+            vec![
+                Column::build("Shortcut").string(72).primary_key().build(),
+                Column::build("Directory_").string(72).nullable().build(),
+                Column::build("Name").string(128).nullable().build(),
+                Column::build("Component_").string(72).nullable().build(),
+                Column::build("Target").string(255).nullable().build(),
+                Column::build("Arguments").string(255).nullable().build(),
+                Column::build("Description").string(255).nullable().build(),
+                Column::build("Hotkey").int16().nullable().build(),
+                Column::build("Icon_").string(72).nullable().build(),
+                Column::build("IconIndex").int16().nullable().build(),
+                Column::build("ShowCmd").int16().nullable().build(),
+                Column::build("WkDir").string(72).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Shortcut table: {}", e)))?;
 
     // Icon table
-    builder.create_table("Icon", vec![
-        Column::build("Name").string(72).primary_key().build(),
-        Column::build("Data").binary().nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Icon table: {}", e)))?;
+    builder
+        .create_table(
+            "Icon",
+            vec![
+                Column::build("Name").string(72).primary_key().build(),
+                Column::build("Data").binary().nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Icon table: {}", e)))?;
 
     // Environment table (Component_ NOT nullable per MSI spec)
-    builder.create_table("Environment", vec![
-        Column::build("Environment").string(72).primary_key().build(),
-        Column::build("Name").string(255).nullable().build(),
-        Column::build("Value").string(255).nullable().build(),
-        Column::build("Component_").string(72).build(),        // NOT nullable per MSI spec
-    ]).map_err(|e| CompilerError::Other(format!("Environment table: {}", e)))?;
+    builder
+        .create_table(
+            "Environment",
+            vec![
+                Column::build("Environment")
+                    .string(72)
+                    .primary_key()
+                    .build(),
+                Column::build("Name").string(255).nullable().build(),
+                Column::build("Value").string(255).nullable().build(),
+                Column::build("Component_").string(72).build(), // NOT nullable per MSI spec
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Environment table: {}", e)))?;
 
     // ServiceInstall table
-    builder.create_table("ServiceInstall", vec![
-        Column::build("ServiceInstall").string(72).primary_key().build(),
-        Column::build("Name").string(255).nullable().build(),
-        Column::build("DisplayName").string(255).nullable().build(),
-        Column::build("ServiceType").int32().nullable().build(),
-        Column::build("StartType").int32().nullable().build(),
-        Column::build("ErrorControl").int32().nullable().build(),
-        Column::build("LoadOrderGroup").string(255).nullable().build(),
-        Column::build("Dependencies").string(255).nullable().build(),
-        Column::build("StartName").string(255).nullable().build(),
-        Column::build("Password").string(255).nullable().build(),
-        Column::build("Arguments").string(255).nullable().build(),
-        Column::build("Component_").string(72).nullable().build(),
-        Column::build("Description").string(255).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("ServiceInstall table: {}", e)))?;
+    builder
+        .create_table(
+            "ServiceInstall",
+            vec![
+                Column::build("ServiceInstall")
+                    .string(72)
+                    .primary_key()
+                    .build(),
+                Column::build("Name").string(255).nullable().build(),
+                Column::build("DisplayName").string(255).nullable().build(),
+                Column::build("ServiceType").int32().nullable().build(),
+                Column::build("StartType").int32().nullable().build(),
+                Column::build("ErrorControl").int32().nullable().build(),
+                Column::build("LoadOrderGroup")
+                    .string(255)
+                    .nullable()
+                    .build(),
+                Column::build("Dependencies").string(255).nullable().build(),
+                Column::build("StartName").string(255).nullable().build(),
+                Column::build("Password").string(255).nullable().build(),
+                Column::build("Arguments").string(255).nullable().build(),
+                Column::build("Component_").string(72).nullable().build(),
+                Column::build("Description").string(255).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("ServiceInstall table: {}", e)))?;
 
     // ServiceControl table
-    builder.create_table("ServiceControl", vec![
-        Column::build("ServiceControl").string(72).primary_key().build(),
-        Column::build("Name").string(255).nullable().build(),
-        Column::build("Event").int32().nullable().build(),
-        Column::build("Arguments").string(255).nullable().build(),
-        Column::build("Wait").int16().nullable().build(),
-        Column::build("Component_").string(72).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("ServiceControl table: {}", e)))?;
+    builder
+        .create_table(
+            "ServiceControl",
+            vec![
+                Column::build("ServiceControl")
+                    .string(72)
+                    .primary_key()
+                    .build(),
+                Column::build("Name").string(255).nullable().build(),
+                Column::build("Event").int32().nullable().build(),
+                Column::build("Arguments").string(255).nullable().build(),
+                Column::build("Wait").int16().nullable().build(),
+                Column::build("Component_").string(72).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("ServiceControl table: {}", e)))?;
 
     // CustomAction table
-    builder.create_table("CustomAction", vec![
-        Column::build("Action").string(72).primary_key().build(),
-        Column::build("Type").int16().nullable().build(),
-        Column::build("Source").string(72).nullable().build(),
-        Column::build("Target").string(255).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("CustomAction table: {}", e)))?;
+    builder
+        .create_table(
+            "CustomAction",
+            vec![
+                Column::build("Action").string(72).primary_key().build(),
+                Column::build("Type").int16().nullable().build(),
+                Column::build("Source").string(72).nullable().build(),
+                Column::build("Target").string(255).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("CustomAction table: {}", e)))?;
 
     // InstallExecuteSequence table
-    builder.create_table("InstallExecuteSequence", vec![
-        Column::build("Action").string(72).primary_key().build(),
-        Column::build("Condition").string(255).nullable().build(),
-        Column::build("Sequence").int16().nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("InstallExecuteSequence table: {}", e)))?;
+    builder
+        .create_table(
+            "InstallExecuteSequence",
+            vec![
+                Column::build("Action").string(72).primary_key().build(),
+                Column::build("Condition").string(255).nullable().build(),
+                Column::build("Sequence").int16().nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("InstallExecuteSequence table: {}", e)))?;
 
     // InstallUISequence table — required by Windows Installer even for /qn installs
-    builder.create_table("InstallUISequence", vec![
-        Column::build("Action").string(72).primary_key().build(),
-        Column::build("Condition").string(255).nullable().build(),
-        Column::build("Sequence").int16().nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("InstallUISequence table: {}", e)))?;
+    builder
+        .create_table(
+            "InstallUISequence",
+            vec![
+                Column::build("Action").string(72).primary_key().build(),
+                Column::build("Condition").string(255).nullable().build(),
+                Column::build("Sequence").int16().nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("InstallUISequence table: {}", e)))?;
 
     // Upgrade table
-    builder.create_table("Upgrade", vec![
-        Column::build("UpgradeCode").string(38).primary_key().build(),
-        Column::build("VersionMin").string(20).nullable().build(),
-        Column::build("VersionMax").string(20).nullable().build(),
-        Column::build("Language").string(20).nullable().build(),
-        Column::build("Attributes").int32().nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("Upgrade table: {}", e)))?;
+    builder
+        .create_table(
+            "Upgrade",
+            vec![
+                Column::build("UpgradeCode")
+                    .string(38)
+                    .primary_key()
+                    .build(),
+                Column::build("VersionMin").string(20).nullable().build(),
+                Column::build("VersionMax").string(20).nullable().build(),
+                Column::build("Language").string(20).nullable().build(),
+                Column::build("Attributes").int32().nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("Upgrade table: {}", e)))?;
 
     // LaunchCondition table
-    builder.create_table("LaunchCondition", vec![
-        Column::build("Condition").string(255).primary_key().build(),
-        Column::build("Description").string(255).nullable().build(),
-    ]).map_err(|e| CompilerError::Other(format!("LaunchCondition table: {}", e)))?;
+    builder
+        .create_table(
+            "LaunchCondition",
+            vec![
+                Column::build("Condition").string(255).primary_key().build(),
+                Column::build("Description").string(255).nullable().build(),
+            ],
+        )
+        .map_err(|e| CompilerError::Other(format!("LaunchCondition table: {}", e)))?;
 
     Ok(())
 }
@@ -457,7 +569,11 @@ fn populate_properties(
             debug!("Skipping empty property: {}", name);
             continue;
         }
-        insert_row(package, "Property", vec![Value::from(name), Value::from(value)])?;
+        insert_row(
+            package,
+            "Property",
+            vec![Value::from(name), Value::from(value)],
+        )?;
     }
 
     // Add description property
@@ -466,7 +582,11 @@ fn populate_properties(
         .description
         .clone()
         .unwrap_or_else(|| format!("{} Installer", manifest.app.name));
-    insert_row(package, "Property", vec![Value::from("Description"), Value::from(desc)])?;
+    insert_row(
+        package,
+        "Property",
+        vec![Value::from("Description"), Value::from(desc)],
+    )?;
 
     info!("Properties populated");
     Ok(())
@@ -482,11 +602,15 @@ fn populate_directories(
 
     // Standard directories
     // TARGETDIR is the root — Directory_Parent must be null
-    insert_row(package, "Directory", vec![
-        Value::from("TARGETDIR"),
-        Value::Null,
-        Value::from("SourceDir"),
-    ])?;
+    insert_row(
+        package,
+        "Directory",
+        vec![
+            Value::from("TARGETDIR"),
+            Value::Null,
+            Value::from("SourceDir"),
+        ],
+    )?;
 
     // Choose install scope: per-machine uses ProgramFiles, per-user uses LocalAppData
     let (parent_dir, default_name) = if options.per_machine {
@@ -498,37 +622,53 @@ fn populate_directories(
     } else {
         ("LocalAppDataFolder", "LocalAppData")
     };
-    insert_row(package, "Directory", vec![
-        Value::from(parent_dir),
-        Value::from("TARGETDIR"),
-        Value::from(default_name),
-    ])?;
+    insert_row(
+        package,
+        "Directory",
+        vec![
+            Value::from(parent_dir),
+            Value::from("TARGETDIR"),
+            Value::from(default_name),
+        ],
+    )?;
 
     // Application directory
     let app_dir_name = sanitize_dir_name(&manifest.app.name);
     let app_dir_id = "INSTALLDIR";
-    insert_row(package, "Directory", vec![
-        Value::from(app_dir_id),
-        Value::from(parent_dir),
-        Value::from(format!("{}:{}", app_dir_name, app_dir_name)),
-    ])?;
+    insert_row(
+        package,
+        "Directory",
+        vec![
+            Value::from(app_dir_id),
+            Value::from(parent_dir),
+            Value::from(format!("{}:{}", app_dir_name, app_dir_name)),
+        ],
+    )?;
     dir_map.insert("INSTALLDIR".to_string(), app_dir_id.to_string());
 
     // ProgramMenuFolder for shortcuts
-    insert_row(package, "Directory", vec![
-        Value::from("ProgramMenuFolder"),
-        Value::from("TARGETDIR"),
-        Value::from("Programs"),
-    ])?;
+    insert_row(
+        package,
+        "Directory",
+        vec![
+            Value::from("ProgramMenuFolder"),
+            Value::from("TARGETDIR"),
+            Value::from("Programs"),
+        ],
+    )?;
 
     // Application Start Menu folder
     if manifest.shortcuts.start_menu {
         let menu_dir = sanitize_dir_name(&manifest.app.name);
-        insert_row(package, "Directory", vec![
-            Value::from("ApplicationProgramsFolder"),
-            Value::from("ProgramMenuFolder"),
-            Value::from(format!("{}:{}", menu_dir, menu_dir)),
-        ])?;
+        insert_row(
+            package,
+            "Directory",
+            vec![
+                Value::from("ApplicationProgramsFolder"),
+                Value::from("ProgramMenuFolder"),
+                Value::from(format!("{}:{}", menu_dir, menu_dir)),
+            ],
+        )?;
         dir_map.insert(
             "ApplicationProgramsFolder".to_string(),
             "ApplicationProgramsFolder".to_string(),
@@ -537,11 +677,15 @@ fn populate_directories(
 
     // Desktop directory
     if manifest.shortcuts.desktop || manifest.install.create_desktop_shortcut {
-        insert_row(package, "Directory", vec![
-            Value::from("DesktopFolder"),
-            Value::from("TARGETDIR"),
-            Value::from("Desktop"),
-        ])?;
+        insert_row(
+            package,
+            "Directory",
+            vec![
+                Value::from("DesktopFolder"),
+                Value::from("TARGETDIR"),
+                Value::from("Desktop"),
+            ],
+        )?;
         dir_map.insert("DesktopFolder".to_string(), "DesktopFolder".to_string());
     }
 
@@ -587,14 +731,18 @@ fn populate_components(
         // Generate a deterministic GUID based on the component name so it's stable across builds.
         // This ensures uninstall can find and remove the component correctly.
         let component_guid = generate_component_guid(&component_id);
-        insert_row(package, "Component", vec![
-            Value::from(component_id.as_str()),
-            Value::from(component_guid.as_str()),  // ComponentId: valid GUID for registration
-            Value::from(install_dir.as_str()),
-            Value::Int(0),                 // Attributes: none
-            Value::Null,                   // Condition (nullable)
-            Value::from(file_id.as_str()), // KeyPath = file
-        ])?;
+        insert_row(
+            package,
+            "Component",
+            vec![
+                Value::from(component_id.as_str()),
+                Value::from(component_guid.as_str()), // ComponentId: valid GUID for registration
+                Value::from(install_dir.as_str()),
+                Value::Int(0),                 // Attributes: none
+                Value::Null,                   // Condition (nullable)
+                Value::from(file_id.as_str()), // KeyPath = file
+            ],
+        )?;
 
         // File row — use short name | long name format
         let msi_filename = if file_name.len() > 8
@@ -615,16 +763,20 @@ fn populate_components(
             file_name.clone()
         };
 
-        insert_row(package, "File", vec![
-            Value::from(file_id.as_str()),
-            Value::from(component_id.as_str()),
-            Value::from(msi_filename.as_str()),
-            Value::Int(file_size),
-            Value::Null,                // Version (nullable)
-            Value::Null,                // Language (nullable)
-            Value::Int(0),              // Attributes
-            Value::Int((i + 1) as i32), // Sequence
-        ])?;
+        insert_row(
+            package,
+            "File",
+            vec![
+                Value::from(file_id.as_str()),
+                Value::from(component_id.as_str()),
+                Value::from(msi_filename.as_str()),
+                Value::Int(file_size),
+                Value::Null,                // Version (nullable)
+                Value::Null,                // Language (nullable)
+                Value::Int(0),              // Attributes
+                Value::Int((i + 1) as i32), // Sequence
+            ],
+        )?;
 
         component_count += 1;
         debug!(
@@ -634,14 +786,18 @@ fn populate_components(
     }
 
     // Media table — single embedded cabinet
-    insert_row(package, "Media", vec![
-        Value::Int(1),                  // DiskId
-        Value::Int(files.len() as i32), // LastSequence
-        Value::Null,                    // DiskPrompt (nullable)
-        Value::Null,                    // VolumeLabel (nullable)
-        Value::from("#Velocity.cab"),   // Cabinet (embedded)
-        Value::Null,                    // Source (nullable)
-    ])?;
+    insert_row(
+        package,
+        "Media",
+        vec![
+            Value::Int(1),                  // DiskId
+            Value::Int(files.len() as i32), // LastSequence
+            Value::Null,                    // DiskPrompt (nullable)
+            Value::Null,                    // VolumeLabel (nullable)
+            Value::from("#Velocity.cab"),   // Cabinet (embedded)
+            Value::Null,                    // Source (nullable)
+        ],
+    )?;
 
     info!("Components populated: {} components", component_count);
     Ok(component_count)
@@ -654,24 +810,29 @@ fn populate_features(
     files: &[(PathBuf, String)],
 ) -> Result<()> {
     // Main feature — Feature_Parent must be null (root feature)
-    insert_row(package, "Feature", vec![
-        Value::from("Complete"),
-        Value::Null, // No parent — root feature
-        Value::from(format!("{} Setup", manifest.app.name)),
-        Value::from(format!("Complete installation of {}", manifest.app.name)),
-        Value::Int(1), // Display
-        Value::Int(1), // Level (installed by default)
-        Value::from("INSTALLDIR"),
-        Value::Int(0), // Attributes
-    ])?;
+    insert_row(
+        package,
+        "Feature",
+        vec![
+            Value::from("Complete"),
+            Value::Null, // No parent — root feature
+            Value::from(format!("{} Setup", manifest.app.name)),
+            Value::from(format!("Complete installation of {}", manifest.app.name)),
+            Value::Int(1), // Display
+            Value::Int(1), // Level (installed by default)
+            Value::from("INSTALLDIR"),
+            Value::Int(0), // Attributes
+        ],
+    )?;
 
     // Link all components to the main feature
     for i in 0..files.len() {
         let component_id = format!("comp_{}", i);
-        insert_row(package, "FeatureComponents", vec![
-            Value::from("Complete"),
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "FeatureComponents",
+            vec![Value::from("Complete"), Value::from(component_id.as_str())],
+        )?;
     }
 
     // Add user-defined components as sub-features
@@ -680,16 +841,20 @@ fn populate_features(
         let parent = "Complete".to_string();
         let level = if comp.selected_by_default { 1 } else { 0 };
 
-        insert_row(package, "Feature", vec![
-            Value::from(feature_id.as_str()),
-            Value::from(parent.as_str()),
-            Value::from(comp.name.clone()),
-            Value::from(comp.description.clone().unwrap_or_default()),
-            Value::Int(0), // Display: hidden under parent
-            Value::Int(level),
-            Value::from("INSTALLDIR"),
-            Value::Int(0),
-        ])?;
+        insert_row(
+            package,
+            "Feature",
+            vec![
+                Value::from(feature_id.as_str()),
+                Value::from(parent.as_str()),
+                Value::from(comp.name.clone()),
+                Value::from(comp.description.clone().unwrap_or_default()),
+                Value::Int(0), // Display: hidden under parent
+                Value::Int(level),
+                Value::from("INSTALLDIR"),
+                Value::Int(0),
+            ],
+        )?;
     }
 
     info!("Features populated");
@@ -697,10 +862,7 @@ fn populate_features(
 }
 
 /// Populate the Registry table from manifest registry entries.
-fn populate_registry(
-    package: &mut VelocityMsi,
-    manifest: &VelocityManifest,
-) -> Result<()> {
+fn populate_registry(package: &mut VelocityMsi, manifest: &VelocityManifest) -> Result<()> {
     for (i, entry) in manifest.registry.iter().enumerate() {
         let reg_id = format!("reg_{}", i);
         let component_id = format!("comp_reg_{}", i);
@@ -709,20 +871,25 @@ fn populate_registry(
         // KeyPath must be Null for non-file components (MSI looks up KeyPath in File table
         // when Attributes=0, so we set it to Null to avoid error 2715)
         // ComponentId (GUID) must be Null for proper uninstall tracking.
-        insert_row(package, "Component", vec![
-            Value::from(component_id.as_str()),
-            Value::from(generate_component_guid(&component_id)),  // ComponentId: valid GUID for registration
-            Value::from("INSTALLDIR"),
-            Value::Int(0),
-            Value::Null,
-            Value::Null,  // KeyPath: Null for non-file components
-        ])?;
+        insert_row(
+            package,
+            "Component",
+            vec![
+                Value::from(component_id.as_str()),
+                Value::from(generate_component_guid(&component_id)), // ComponentId: valid GUID for registration
+                Value::from("INSTALLDIR"),
+                Value::Int(0),
+                Value::Null,
+                Value::Null, // KeyPath: Null for non-file components
+            ],
+        )?;
 
         // Link to feature
-        insert_row(package, "FeatureComponents", vec![
-            Value::from("Complete"),
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "FeatureComponents",
+            vec![Value::from("Complete"), Value::from(component_id.as_str())],
+        )?;
 
         // Map root to MSI root integer
         let root = match entry.root.to_uppercase().as_str() {
@@ -733,14 +900,18 @@ fn populate_registry(
             _ => 2, // Default to HKLM
         };
 
-        insert_row(package, "Registry", vec![
-            Value::from(reg_id.as_str()),
-            Value::Int(root),
-            Value::from(entry.key.as_str()),
-            Value::from(entry.name.clone().unwrap_or_default().as_str()),
-            Value::from(entry.value.as_str()),
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "Registry",
+            vec![
+                Value::from(reg_id.as_str()),
+                Value::Int(root),
+                Value::from(entry.key.as_str()),
+                Value::from(entry.name.clone().unwrap_or_default().as_str()),
+                Value::from(entry.value.as_str()),
+                Value::from(component_id.as_str()),
+            ],
+        )?;
 
         debug!("Registry: {}\\{} = {}", entry.root, entry.key, entry.value);
     }
@@ -765,38 +936,50 @@ fn populate_shortcuts(
 
             // Component for shortcut — KeyPath must be Null (not shortcut_id,
             // since MSI looks up KeyPath in the File table)
-            insert_row(package, "Component", vec![
-                Value::from(component_id),
-                Value::from(generate_component_guid(&component_id)),  // ComponentId: valid GUID for registration
-                Value::from(desktop_dir.as_str()),
-                Value::Int(0),
-                Value::Null,
-                Value::Null,  // KeyPath: Null for non-file components
-            ])?;
+            insert_row(
+                package,
+                "Component",
+                vec![
+                    Value::from(component_id),
+                    Value::from(generate_component_guid(component_id)), // ComponentId: valid GUID for registration
+                    Value::from(desktop_dir.as_str()),
+                    Value::Int(0),
+                    Value::Null,
+                    Value::Null, // KeyPath: Null for non-file components
+                ],
+            )?;
 
-            insert_row(package, "FeatureComponents", vec![Value::from("Complete"), Value::from(component_id)])?;
+            insert_row(
+                package,
+                "FeatureComponents",
+                vec![Value::from("Complete"), Value::from(component_id)],
+            )?;
 
-            insert_row(package, "Shortcut", vec![
-                Value::from(shortcut_id),
-                Value::from(desktop_dir.as_str()),
-                Value::from(manifest.app.name.as_str()),
-                Value::from(component_id),
-                Value::from("[INSTALLDIR]"), // Target
-                Value::Null,                 // Arguments
-                Value::from(
-                    manifest
-                        .app
-                        .description
-                        .clone()
-                        .unwrap_or_default()
-                        .as_str(),
-                ),
-                Value::Int(0),             // Hotkey
-                Value::Null,               // Icon_ (id_string — must be null, not empty)
-                Value::Int(0),             // IconIndex
-                Value::Int(1),             // ShowCmd (normal)
-                Value::from("INSTALLDIR"), // Working dir
-            ])?;
+            insert_row(
+                package,
+                "Shortcut",
+                vec![
+                    Value::from(shortcut_id),
+                    Value::from(desktop_dir.as_str()),
+                    Value::from(manifest.app.name.as_str()),
+                    Value::from(component_id),
+                    Value::from("[INSTALLDIR]"), // Target
+                    Value::Null,                 // Arguments
+                    Value::from(
+                        manifest
+                            .app
+                            .description
+                            .clone()
+                            .unwrap_or_default()
+                            .as_str(),
+                    ),
+                    Value::Int(0),             // Hotkey
+                    Value::Null,               // Icon_ (id_string — must be null, not empty)
+                    Value::Int(0),             // IconIndex
+                    Value::Int(1),             // ShowCmd (normal)
+                    Value::from("INSTALLDIR"), // Working dir
+                ],
+            )?;
             shortcut_count += 1;
         }
     }
@@ -807,38 +990,50 @@ fn populate_shortcuts(
             let shortcut_id = "StartMenuShortcut";
             let component_id = "comp_startmenu_shortcut";
 
-            insert_row(package, "Component", vec![
-                Value::from(component_id),
-                Value::from(generate_component_guid(&component_id)),  // ComponentId: valid GUID for registration
-                Value::from(menu_dir.as_str()),
-                Value::Int(0),
-                Value::Null,
-                Value::Null,  // KeyPath: Null for non-file components
-            ])?;
+            insert_row(
+                package,
+                "Component",
+                vec![
+                    Value::from(component_id),
+                    Value::from(generate_component_guid(component_id)), // ComponentId: valid GUID for registration
+                    Value::from(menu_dir.as_str()),
+                    Value::Int(0),
+                    Value::Null,
+                    Value::Null, // KeyPath: Null for non-file components
+                ],
+            )?;
 
-            insert_row(package, "FeatureComponents", vec![Value::from("Complete"), Value::from(component_id)])?;
+            insert_row(
+                package,
+                "FeatureComponents",
+                vec![Value::from("Complete"), Value::from(component_id)],
+            )?;
 
-            insert_row(package, "Shortcut", vec![
-                Value::from(shortcut_id),
-                Value::from(menu_dir.as_str()),
-                Value::from(manifest.app.name.as_str()),
-                Value::from(component_id),
-                Value::from("[INSTALLDIR]"),
-                Value::Null,
-                Value::from(
-                    manifest
-                        .app
-                        .description
-                        .clone()
-                        .unwrap_or_default()
-                        .as_str(),
-                ),
-                Value::Int(0),
-                Value::Null,  // Icon_ (id_string — must be null, not empty)
-                Value::Int(0),
-                Value::Int(1),
-                Value::from("INSTALLDIR"),
-            ])?;
+            insert_row(
+                package,
+                "Shortcut",
+                vec![
+                    Value::from(shortcut_id),
+                    Value::from(menu_dir.as_str()),
+                    Value::from(manifest.app.name.as_str()),
+                    Value::from(component_id),
+                    Value::from("[INSTALLDIR]"),
+                    Value::Null,
+                    Value::from(
+                        manifest
+                            .app
+                            .description
+                            .clone()
+                            .unwrap_or_default()
+                            .as_str(),
+                    ),
+                    Value::Int(0),
+                    Value::Null, // Icon_ (id_string — must be null, not empty)
+                    Value::Int(0),
+                    Value::Int(1),
+                    Value::from("INSTALLDIR"),
+                ],
+            )?;
             shortcut_count += 1;
         }
     }
@@ -855,40 +1050,49 @@ fn populate_shortcuts(
         };
 
         if let Some(dir) = target_dir {
-            insert_row(package, "Component", vec![
-                Value::from(component_id.as_str()),
-                Value::from(generate_component_guid(&component_id)),  // ComponentId: valid GUID for registration
-                Value::from(dir.as_str()),
-                Value::Int(0),
-                Value::Null,
-                Value::from(shortcut_id.as_str()),
-            ])?;
+            insert_row(
+                package,
+                "Component",
+                vec![
+                    Value::from(component_id.as_str()),
+                    Value::from(generate_component_guid(&component_id)), // ComponentId: valid GUID for registration
+                    Value::from(dir.as_str()),
+                    Value::Int(0),
+                    Value::Null,
+                    Value::from(shortcut_id.as_str()),
+                ],
+            )?;
 
-            insert_row(package, "FeatureComponents", vec![
-                Value::from("Complete"),
-                Value::from(component_id.as_str()),
-            ])?;
+            insert_row(
+                package,
+                "FeatureComponents",
+                vec![Value::from("Complete"), Value::from(component_id.as_str())],
+            )?;
 
-            insert_row(package, "Shortcut", vec![
-                Value::from(shortcut_id.as_str()),
-                Value::from(dir.as_str()),
-                Value::from(custom.name.as_str()),
-                Value::from(component_id.as_str()),
-                Value::from(format!("[INSTALLDIR]{}", custom.target).as_str()),
-                Value::Null, // Arguments
-                Value::Null, // Description
-                Value::Int(0),
-                Value::Null, // Icon_ (id_string — must be null)
-                Value::Int(0),
-                Value::Int(1),
-                Value::from(
-                    custom
-                        .working_dir
-                        .clone()
-                        .unwrap_or_else(|| "[INSTALLDIR]".to_string())
-                        .as_str(),
-                ),
-            ])?;
+            insert_row(
+                package,
+                "Shortcut",
+                vec![
+                    Value::from(shortcut_id.as_str()),
+                    Value::from(dir.as_str()),
+                    Value::from(custom.name.as_str()),
+                    Value::from(component_id.as_str()),
+                    Value::from(format!("[INSTALLDIR]{}", custom.target).as_str()),
+                    Value::Null, // Arguments
+                    Value::Null, // Description
+                    Value::Int(0),
+                    Value::Null, // Icon_ (id_string — must be null)
+                    Value::Int(0),
+                    Value::Int(1),
+                    Value::from(
+                        custom
+                            .working_dir
+                            .clone()
+                            .unwrap_or_else(|| "[INSTALLDIR]".to_string())
+                            .as_str(),
+                    ),
+                ],
+            )?;
             shortcut_count += 1;
         }
     }
@@ -898,29 +1102,31 @@ fn populate_shortcuts(
 }
 
 /// Populate the Environment table from manifest env_vars.
-fn populate_environment(
-    package: &mut VelocityMsi,
-    manifest: &VelocityManifest,
-) -> Result<()> {
+fn populate_environment(package: &mut VelocityMsi, manifest: &VelocityManifest) -> Result<()> {
     for (i, env) in manifest.env_vars.iter().enumerate() {
         let env_id = format!("env_{}", i);
         let component_id = format!("comp_env_{}", i);
 
         // Component for env var
         // KeyPath must be Null for non-file components (avoids error 2715)
-        insert_row(package, "Component", vec![
-            Value::from(component_id.as_str()),
-            Value::from(generate_component_guid(&component_id)),  // ComponentId: valid GUID for registration
-            Value::from("INSTALLDIR"),
-            Value::Int(0),
-            Value::Null,
-            Value::Null,  // KeyPath: Null for non-file components
-        ])?;
+        insert_row(
+            package,
+            "Component",
+            vec![
+                Value::from(component_id.as_str()),
+                Value::from(generate_component_guid(&component_id)), // ComponentId: valid GUID for registration
+                Value::from("INSTALLDIR"),
+                Value::Int(0),
+                Value::Null,
+                Value::Null, // KeyPath: Null for non-file components
+            ],
+        )?;
 
-        insert_row(package, "FeatureComponents", vec![
-            Value::from("Complete"),
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "FeatureComponents",
+            vec![Value::from("Complete"), Value::from(component_id.as_str())],
+        )?;
 
         // Value with optional append separator
         let value = if env.append {
@@ -929,12 +1135,16 @@ fn populate_environment(
             env.value.clone()
         };
 
-        insert_row(package, "Environment", vec![
-            Value::from(env_id.as_str()),
-            Value::from(env.name.as_str()),
-            Value::from(value.as_str()),
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "Environment",
+            vec![
+                Value::from(env_id.as_str()),
+                Value::from(env.name.as_str()),
+                Value::from(value.as_str()),
+                Value::from(component_id.as_str()),
+            ],
+        )?;
 
         debug!("Environment: {} = {}", env.name, env.value);
     }
@@ -944,10 +1154,7 @@ fn populate_environment(
 }
 
 /// Populate ServiceInstall and ServiceControl tables.
-fn populate_services(
-    package: &mut VelocityMsi,
-    manifest: &VelocityManifest,
-) -> Result<()> {
+fn populate_services(package: &mut VelocityMsi, manifest: &VelocityManifest) -> Result<()> {
     for (i, svc) in manifest.services.iter().enumerate() {
         let svc_install_id = format!("svc_install_{}", i);
         let svc_ctrl_id = format!("svc_ctrl_{}", i);
@@ -955,19 +1162,24 @@ fn populate_services(
 
         // Component for service
         // KeyPath must be Null for non-file components (avoids error 2715)
-        insert_row(package, "Component", vec![
-            Value::from(component_id.as_str()),
-            Value::from(generate_component_guid(&component_id)),  // ComponentId: valid GUID for registration
-            Value::from("INSTALLDIR"),
-            Value::Int(0),
-            Value::Null,
-            Value::Null,  // KeyPath: Null for non-file components
-        ])?;
+        insert_row(
+            package,
+            "Component",
+            vec![
+                Value::from(component_id.as_str()),
+                Value::from(generate_component_guid(&component_id)), // ComponentId: valid GUID for registration
+                Value::from("INSTALLDIR"),
+                Value::Int(0),
+                Value::Null,
+                Value::Null, // KeyPath: Null for non-file components
+            ],
+        )?;
 
-        insert_row(package, "FeatureComponents", vec![
-            Value::from("Complete"),
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "FeatureComponents",
+            vec![Value::from("Complete"), Value::from(component_id.as_str())],
+        )?;
 
         // Map start type
         let start_type = match svc.start_type.as_str() {
@@ -979,31 +1191,39 @@ fn populate_services(
         };
 
         // ServiceInstall
-        insert_row(package, "ServiceInstall", vec![
-            Value::from(svc_install_id.as_str()),
-            Value::from(svc.name.as_str()),
-            Value::from(svc.display_name.as_str()),
-            Value::Int(0x10), // SERVICE_WIN32_OWN_PROCESS
-            Value::Int(start_type),
-            Value::Int(1),   // ErrorControl: normal
-            Value::Null,     // LoadOrderGroup
-            Value::from(svc.dependencies.join("\0").as_str()),
-            Value::from(svc.account.clone().unwrap_or_default().as_str()),
-            Value::Null,     // Password
-            Value::Null,     // Arguments
-            Value::from(component_id.as_str()),
-            Value::from(svc.description.clone().unwrap_or_default().as_str()),
-        ])?;
+        insert_row(
+            package,
+            "ServiceInstall",
+            vec![
+                Value::from(svc_install_id.as_str()),
+                Value::from(svc.name.as_str()),
+                Value::from(svc.display_name.as_str()),
+                Value::Int(0x10), // SERVICE_WIN32_OWN_PROCESS
+                Value::Int(start_type),
+                Value::Int(1), // ErrorControl: normal
+                Value::Null,   // LoadOrderGroup
+                Value::from(svc.dependencies.join("\0").as_str()),
+                Value::from(svc.account.clone().unwrap_or_default().as_str()),
+                Value::Null, // Password
+                Value::Null, // Arguments
+                Value::from(component_id.as_str()),
+                Value::from(svc.description.clone().unwrap_or_default().as_str()),
+            ],
+        )?;
 
         // ServiceControl — start on install, stop+delete on uninstall
-        insert_row(package, "ServiceControl", vec![
-            Value::from(svc_ctrl_id.as_str()),
-            Value::from(svc.name.as_str()),
-            Value::Int(1 + 2 + 4), // Install: start(1) + stop(2) + delete(4)
-            Value::Null,           // Arguments
-            Value::Int(1),         // Wait
-            Value::from(component_id.as_str()),
-        ])?;
+        insert_row(
+            package,
+            "ServiceControl",
+            vec![
+                Value::from(svc_ctrl_id.as_str()),
+                Value::from(svc.name.as_str()),
+                Value::Int(1 + 2 + 4), // Install: start(1) + stop(2) + delete(4)
+                Value::Null,           // Arguments
+                Value::Int(1),         // Wait
+                Value::from(component_id.as_str()),
+            ],
+        )?;
 
         debug!("Service: {} ({})", svc.display_name, svc.name);
     }
@@ -1013,13 +1233,13 @@ fn populate_services(
 }
 
 /// Populate CustomAction and InstallExecuteSequence tables.
-fn populate_custom_actions(
-    package: &mut VelocityMsi,
-    manifest: &VelocityManifest,
-) -> Result<()> {
+fn populate_custom_actions(package: &mut VelocityMsi, manifest: &VelocityManifest) -> Result<()> {
     // Construct install dir for variable substitution
-    let install_dir = manifest.install.default_dir.replace("{autopf}", "C:\\Program Files");
-    
+    let _install_dir = manifest
+        .install
+        .default_dir
+        .replace("{autopf}", "C:\\Program Files");
+
     // Standard sequence actions — (action, condition, sequence)
     // condition = None means always run (null in DB)
     // Only add actions for tables that will have data (avoid error 2503)
@@ -1044,10 +1264,8 @@ fn populate_custom_actions(
     ]);
 
     // Install actions (run only when installing)
-    standard_actions.extend(vec![
-        ("InstallFiles", Some("NOT Installed"), 200),
-    ]);
-    
+    standard_actions.extend(vec![("InstallFiles", Some("NOT Installed"), 200)]);
+
     // Conditionally add actions based on manifest content
     if !manifest.shortcuts.custom.is_empty() || manifest.install.create_desktop_shortcut {
         standard_actions.push(("InstallShortcuts", Some("NOT Installed"), 210));
@@ -1062,7 +1280,7 @@ fn populate_custom_actions(
         standard_actions.push(("InstallServices", Some("NOT Installed"), 240));
         standard_actions.push(("StartServices", Some("NOT Installed"), 250));
     }
-    
+
     standard_actions.extend(vec![
         ("UnpublishFeatures", Some("REMOVE=\"ALL\""), 290),
         ("UnpublishProduct", Some("REMOVE=\"ALL\""), 295),
@@ -1077,11 +1295,11 @@ fn populate_custom_actions(
             Some(c) => Value::from(c),
             None => Value::Null,
         };
-        insert_row(package, "InstallExecuteSequence", vec![
-            Value::from(action),
-            cond_val,
-            Value::Int(seq),
-        ])?;
+        insert_row(
+            package,
+            "InstallExecuteSequence",
+            vec![Value::from(action), cond_val, Value::Int(seq)],
+        )?;
     }
 
     // Standard UI sequence actions — required even for silent installs
@@ -1108,11 +1326,11 @@ fn populate_custom_actions(
             Some(c) => Value::from(c),
             None => Value::Null,
         };
-        insert_row(package, "InstallUISequence", vec![
-            Value::from(action),
-            cond_val,
-            Value::Int(seq),
-        ])?;
+        insert_row(
+            package,
+            "InstallUISequence",
+            vec![Value::from(action), cond_val, Value::Int(seq)],
+        )?;
     }
 
     // Pre-install script custom actions
@@ -1168,18 +1386,26 @@ fn populate_custom_actions(
     // Launch application after install (if configured)
     if let Some(ref run_after) = manifest.install.run_after_install {
         if !run_after.is_empty() {
-            insert_row(package, "CustomAction", vec![
-                Value::from("LaunchApplication"),
-                Value::Int(34),
-                Value::Null,
-                Value::from(format!("[INSTALLDIR]{}", run_after).as_str()),
-            ])?;
+            insert_row(
+                package,
+                "CustomAction",
+                vec![
+                    Value::from("LaunchApplication"),
+                    Value::Int(34),
+                    Value::Null,
+                    Value::from(format!("[INSTALLDIR]{}", run_after).as_str()),
+                ],
+            )?;
 
-            insert_row(package, "InstallExecuteSequence", vec![
-                Value::from("LaunchApplication"),
-                Value::from("NOT Installed"),
-                Value::Int(450),
-            ])?;
+            insert_row(
+                package,
+                "InstallExecuteSequence",
+                vec![
+                    Value::from("LaunchApplication"),
+                    Value::from("NOT Installed"),
+                    Value::Int(450),
+                ],
+            )?;
         }
     }
 
@@ -1414,9 +1640,8 @@ pub fn validate_msi(msi_path: &Path) -> Result<MsiValidationResult> {
     let data = std::fs::read(msi_path)?;
     let msi_size = data.len() as u64;
 
-    let info = velocity_msi::validate_ole(&data).map_err(|e| {
-        CompilerError::Other(format!("OLE validation error: {}", e))
-    })?;
+    let info = velocity_msi::validate_ole(&data)
+        .map_err(|e| CompilerError::Other(format!("OLE validation error: {}", e)))?;
 
     let mut missing_tables = Vec::new();
     if !info.valid_ole {

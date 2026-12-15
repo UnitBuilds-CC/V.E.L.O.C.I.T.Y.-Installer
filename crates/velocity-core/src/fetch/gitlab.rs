@@ -1,8 +1,8 @@
 //! GitLab API client for fetching release information.
 
+use super::{hardened_agent, match_glob, ReleaseAsset, VersionInfo, VersionResolver};
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use super::{VersionInfo, ReleaseAsset, VersionResolver, match_glob, hardened_agent};
 
 /// GitLab API client for fetching release information.
 pub struct GitLabClient {
@@ -23,7 +23,10 @@ impl GitLabClient {
     pub fn new(repo: &str, api_url: Option<&str>, auth_token: Option<&str>) -> Result<Self> {
         let parts: Vec<&str> = repo.split('/').collect();
         if parts.len() != 2 {
-            anyhow::bail!("Invalid repository format: {}. Expected 'namespace/project'", repo);
+            anyhow::bail!(
+                "Invalid repository format: {}. Expected 'namespace/project'",
+                repo
+            );
         }
 
         let api_url = api_url
@@ -43,14 +46,19 @@ impl GitLabClient {
 
     fn make_request(&self, endpoint: &str) -> Result<ureq::Response> {
         let project_id = format!("{}/{}", self.namespace, self.project);
-        let url = format!("{}/projects/{}{}", self.api_url, urlencoding::encode(&project_id), endpoint);
-        
+        let url = format!(
+            "{}/projects/{}{}",
+            self.api_url,
+            urlencoding::encode(&project_id),
+            endpoint
+        );
+
         let mut req = self.client.get(&url);
-        
+
         if let Some(ref token) = self.auth_token {
             req = req.set("PRIVATE-TOKEN", token);
         }
-        
+
         req.call()
             .with_context(|| format!("Failed to fetch from GitLab API: {}", url))
     }
@@ -83,13 +91,18 @@ impl From<GitLabRelease> for VersionInfo {
             name: release.name,
             body: release.description,
             published_at: release.released_at,
-            assets: release.assets.links.into_iter().map(|l| ReleaseAsset {
-                name: l.name,
-                download_url: l.url,
-                size: 0, // GitLab doesn't provide size in release links
-                content_type: None,
-                download_count: 0,
-            }).collect(),
+            assets: release
+                .assets
+                .links
+                .into_iter()
+                .map(|l| ReleaseAsset {
+                    name: l.name,
+                    download_url: l.url,
+                    size: 0, // GitLab doesn't provide size in release links
+                    content_type: None,
+                    download_count: 0,
+                })
+                .collect(),
         }
     }
 }
@@ -111,8 +124,15 @@ impl VersionResolver for GitLabClient {
         Ok(release.into())
     }
 
-    fn find_asset<'a>(&self, version_info: &'a VersionInfo, pattern: &str) -> Option<&'a ReleaseAsset> {
-        version_info.assets.iter().find(|asset| match_glob(pattern, &asset.name))
+    fn find_asset<'a>(
+        &self,
+        version_info: &'a VersionInfo,
+        pattern: &str,
+    ) -> Option<&'a ReleaseAsset> {
+        version_info
+            .assets
+            .iter()
+            .find(|asset| match_glob(pattern, &asset.name))
     }
 }
 
@@ -149,7 +169,8 @@ mod tests {
 
     #[test]
     fn test_gitlab_client_custom_api_url() {
-        let client = GitLabClient::new("ns/proj", Some("https://gitlab.example.com/api/v4"), None).unwrap();
+        let client =
+            GitLabClient::new("ns/proj", Some("https://gitlab.example.com/api/v4"), None).unwrap();
         assert_eq!(client.api_url, "https://gitlab.example.com/api/v4");
     }
 
@@ -213,7 +234,10 @@ mod tests {
 
         assert_eq!(version_info.version, "v2.0.0");
         assert_eq!(version_info.name.as_deref(), Some("Version 2.0"));
-        assert_eq!(version_info.body.as_deref(), Some("Major release with new features"));
+        assert_eq!(
+            version_info.body.as_deref(),
+            Some("Major release with new features")
+        );
         assert_eq!(version_info.assets.len(), 2);
         assert_eq!(version_info.assets[0].name, "myapp-v2.0.0-win-x64.zip");
         // GitLab doesn't provide size in release links
@@ -228,15 +252,13 @@ mod tests {
             name: None,
             body: None,
             published_at: None,
-            assets: vec![
-                ReleaseAsset {
-                    name: "myapp-v2.0.0-win-x64.zip".to_string(),
-                    download_url: "https://example.com/win.zip".to_string(),
-                    size: 0,
-                    content_type: None,
-                    download_count: 0,
-                },
-            ],
+            assets: vec![ReleaseAsset {
+                name: "myapp-v2.0.0-win-x64.zip".to_string(),
+                download_url: "https://example.com/win.zip".to_string(),
+                size: 0,
+                content_type: None,
+                download_count: 0,
+            }],
         };
 
         assert!(client.find_asset(&version_info, "*.zip").is_some());

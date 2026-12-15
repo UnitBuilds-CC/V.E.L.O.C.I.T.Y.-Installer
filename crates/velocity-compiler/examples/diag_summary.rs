@@ -8,7 +8,8 @@ fn main() {
     let cursor = Cursor::new(&data);
     let mut comp = cfb::CompoundFile::open(cursor).expect("open CFB");
 
-    let stream_info: Vec<_> = comp.walk()
+    let stream_info: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -46,27 +47,62 @@ fn main() {
                 let os_ver = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
                 let section_offset = u32::from_le_bytes([buf[24], buf[25], buf[26], buf[27]]);
                 let num_sections = u32::from_le_bytes([buf[28], buf[29], buf[30], buf[31]]);
-                eprintln!("OS version: {}, section offset: {}, num sections: {}", os_ver, section_offset, num_sections);
+                eprintln!(
+                    "OS version: {}, section offset: {}, num sections: {}",
+                    os_ver, section_offset, num_sections
+                );
 
                 // Parse first section (SummaryInformation properties)
                 let sec_off = section_offset as usize;
                 if sec_off + 8 <= buf.len() {
-                    let sec_size = u32::from_le_bytes([buf[sec_off], buf[sec_off+1], buf[sec_off+2], buf[sec_off+3]]);
-                    let num_props = u32::from_le_bytes([buf[sec_off+4], buf[sec_off+5], buf[sec_off+6], buf[sec_off+7]]);
+                    let sec_size = u32::from_le_bytes([
+                        buf[sec_off],
+                        buf[sec_off + 1],
+                        buf[sec_off + 2],
+                        buf[sec_off + 3],
+                    ]);
+                    let num_props = u32::from_le_bytes([
+                        buf[sec_off + 4],
+                        buf[sec_off + 5],
+                        buf[sec_off + 6],
+                        buf[sec_off + 7],
+                    ]);
                     eprintln!("Section: size={}, num_properties={}", sec_size, num_props);
 
                     // Each property: u32 PID + u32 offset
                     for i in 0..num_props as usize {
                         let prop_off = sec_off + 8 + i * 8;
-                        if prop_off + 8 > buf.len() { break; }
-                        let pid = u32::from_le_bytes([buf[prop_off], buf[prop_off+1], buf[prop_off+2], buf[prop_off+3]]);
-                        let poff = u32::from_le_bytes([buf[prop_off+4], buf[prop_off+5], buf[prop_off+6], buf[prop_off+7]]);
+                        if prop_off + 8 > buf.len() {
+                            break;
+                        }
+                        let pid = u32::from_le_bytes([
+                            buf[prop_off],
+                            buf[prop_off + 1],
+                            buf[prop_off + 2],
+                            buf[prop_off + 3],
+                        ]);
+                        let poff = u32::from_le_bytes([
+                            buf[prop_off + 4],
+                            buf[prop_off + 5],
+                            buf[prop_off + 6],
+                            buf[prop_off + 7],
+                        ]);
                         let abs_off = sec_off as u32 + poff;
 
                         // Read property type and value
                         if (abs_off as usize) + 8 <= buf.len() {
-                            let ptype = u32::from_le_bytes([buf[abs_off as usize], buf[abs_off as usize + 1], buf[abs_off as usize + 2], buf[abs_off as usize + 3]]);
-                            let val = u32::from_le_bytes([buf[abs_off as usize + 4], buf[abs_off as usize + 5], buf[abs_off as usize + 6], buf[abs_off as usize + 7]]);
+                            let ptype = u32::from_le_bytes([
+                                buf[abs_off as usize],
+                                buf[abs_off as usize + 1],
+                                buf[abs_off as usize + 2],
+                                buf[abs_off as usize + 3],
+                            ]);
+                            let val = u32::from_le_bytes([
+                                buf[abs_off as usize + 4],
+                                buf[abs_off as usize + 5],
+                                buf[abs_off as usize + 6],
+                                buf[abs_off as usize + 7],
+                            ]);
 
                             match ptype {
                                 2 => eprintln!("  PID {}: VT_I4 = {}", pid, val as i32),
@@ -74,19 +110,35 @@ fn main() {
                                 19 => {
                                     // VT_FILETIME - 8 bytes
                                     let lo = val;
-                                    let hi = u32::from_le_bytes([buf[abs_off as usize + 8], buf[abs_off as usize + 9], buf[abs_off as usize + 10], buf[abs_off as usize + 11]]);
-                                    eprintln!("  PID {}: VT_FILETIME = 0x{:08x}{:08x}", pid, hi, lo);
-                                },
+                                    let hi = u32::from_le_bytes([
+                                        buf[abs_off as usize + 8],
+                                        buf[abs_off as usize + 9],
+                                        buf[abs_off as usize + 10],
+                                        buf[abs_off as usize + 11],
+                                    ]);
+                                    eprintln!(
+                                        "  PID {}: VT_FILETIME = 0x{:08x}{:08x}",
+                                        pid, hi, lo
+                                    );
+                                }
                                 30 => {
                                     // VT_LPSTR - length-prefixed string
                                     let str_len = val as usize;
                                     if (abs_off as usize + 8 + str_len) <= buf.len() {
-                                        let s = String::from_utf8_lossy(&buf[abs_off as usize + 8..abs_off as usize + 8 + str_len]).trim_end_matches('\0').to_string();
+                                        let s = String::from_utf8_lossy(
+                                            &buf[abs_off as usize + 8
+                                                ..abs_off as usize + 8 + str_len],
+                                        )
+                                        .trim_end_matches('\0')
+                                        .to_string();
                                         eprintln!("  PID {}: VT_LPSTR = {:?}", pid, s);
                                     } else {
-                                        eprintln!("  PID {}: VT_LPSTR (truncated, len={})", pid, str_len);
+                                        eprintln!(
+                                            "  PID {}: VT_LPSTR (truncated, len={})",
+                                            pid, str_len
+                                        );
                                     }
-                                },
+                                }
                                 _ => eprintln!("  PID {}: type={} val=0x{:08x}", pid, ptype, val),
                             }
                         }

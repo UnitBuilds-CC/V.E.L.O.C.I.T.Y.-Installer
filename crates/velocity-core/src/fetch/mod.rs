@@ -6,31 +6,33 @@
 //! - Download manager with caching and retry logic
 //! - Version comparison and update checking
 
+pub mod archive;
+mod bitbucket;
+pub mod download;
+mod gitea;
 mod github;
 mod gitlab;
-mod bitbucket;
-mod gitea;
-mod url_client;
-pub mod download;
-pub mod update;
 pub mod installer;
-pub mod archive;
+pub mod update;
+mod url_client;
 
+pub use bitbucket::BitbucketClient;
+pub use download::DownloadManager;
+pub use gitea::GiteaClient;
 pub use github::GitHubClient;
 pub use gitlab::GitLabClient;
-pub use bitbucket::BitbucketClient;
-pub use gitea::GiteaClient;
-pub use url_client::UrlClient;
-pub use download::DownloadManager;
-pub use update::{UpdateInfo, UpdatePriority, check_for_update, is_update_available, parse_check_interval};
 pub use installer::{
-    InstallerType, InstallerResult, detect_installer_type, get_silent_args,
-    execute_silent_installer, execute_with_config, resolve_fetch_action,
+    detect_installer_type, execute_silent_installer, execute_with_config, get_silent_args,
+    resolve_fetch_action, InstallerResult, InstallerType,
 };
+pub use update::{
+    check_for_update, is_update_available, parse_check_interval, UpdateInfo, UpdatePriority,
+};
+pub use url_client::UrlClient;
 
 use anyhow::Result;
 use std::time::Duration;
-use velocity_config::{GitPlatform, FetchConfig, FetchMode};
+use velocity_config::{FetchConfig, FetchMode, GitPlatform};
 
 // ─── Hardened HTTP Agent ─────────────────────────────────────────────────
 //
@@ -117,7 +119,11 @@ pub trait VersionResolver {
     ///
     /// # Returns
     /// `Some(ReleaseAsset)` if a match is found, `None` otherwise.
-    fn find_asset<'a>(&self, version_info: &'a VersionInfo, pattern: &str) -> Option<&'a ReleaseAsset>;
+    fn find_asset<'a>(
+        &self,
+        version_info: &'a VersionInfo,
+        pattern: &str,
+    ) -> Option<&'a ReleaseAsset>;
 }
 
 /// Create a version resolver for the specified Git platform.
@@ -153,9 +159,12 @@ pub fn create_resolver(
 pub fn create_resolver_from_config(config: &FetchConfig) -> Result<Box<dyn VersionResolver>> {
     match config.mode {
         FetchMode::GitRelease | FetchMode::Hybrid => {
-            let platform = config.platform
-                .ok_or_else(|| anyhow::anyhow!("fetch.platform is required for git-release mode"))?;
-            let repo = config.repo.as_deref()
+            let platform = config.platform.ok_or_else(|| {
+                anyhow::anyhow!("fetch.platform is required for git-release mode")
+            })?;
+            let repo = config
+                .repo
+                .as_deref()
                 .ok_or_else(|| anyhow::anyhow!("fetch.repo is required for git-release mode"))?;
             create_resolver(
                 platform,
@@ -165,9 +174,13 @@ pub fn create_resolver_from_config(config: &FetchConfig) -> Result<Box<dyn Versi
             )
         }
         FetchMode::Url => {
-            let base_url = config.base_url.as_deref()
+            let base_url = config
+                .base_url
+                .as_deref()
                 .ok_or_else(|| anyhow::anyhow!("fetch.base_url is required for url mode"))?;
-            let version_url = config.version_url.as_deref()
+            let version_url = config
+                .version_url
+                .as_deref()
                 .ok_or_else(|| anyhow::anyhow!("fetch.version_url is required for url mode"))?;
             Ok(Box::new(UrlClient::new(
                 base_url,
@@ -346,11 +359,8 @@ mod tests {
 
     #[test]
     fn test_substitute_all_placeholders() {
-        let result = substitute_placeholders(
-            "{app}-{version}-win-{arch}.zip",
-            "v2.0.0",
-            "CloudFetchApp",
-        );
+        let result =
+            substitute_placeholders("{app}-{version}-win-{arch}.zip", "v2.0.0", "CloudFetchApp");
         assert!(result.starts_with("CloudFetchApp-2.0.0-win-"));
         assert!(result.ends_with(".zip"));
         // Should not contain any placeholders

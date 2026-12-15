@@ -14,12 +14,15 @@ fn main() {
     let test_summary = &test_streams[19].1;
     println!("Compiler: {} bytes", comp_summary.len());
     println!("Test:     {} bytes", test_summary.len());
-    
+
     let mut summary_diffs = 0;
     for (i, (a, b)) in comp_summary.iter().zip(test_summary.iter()).enumerate() {
         if a != b {
             if summary_diffs < 10 {
-                println!("  Byte {}: comp=0x{:02x} ({}) test=0x{:02x} ({})", i, a, a, b, b);
+                println!(
+                    "  Byte {}: comp=0x{:02x} ({}) test=0x{:02x} ({})",
+                    i, a, a, b, b
+                );
             }
             summary_diffs += 1;
         }
@@ -83,18 +86,19 @@ fn list_streams(data: &[u8]) -> Vec<(String, Vec<u8>)> {
     let cursor = Cursor::new(data);
     let mut comp = cfb::CompoundFile::open(cursor).unwrap();
     let mut streams = Vec::new();
-    
-    let paths: Vec<_> = comp.walk()
+
+    let paths: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
-    
+
     for (path, name) in paths {
         let mut stream = comp.open_stream(&path).unwrap();
         let mut buf = Vec::new();
         stream.read_to_end(&mut buf).unwrap();
         streams.push((name, buf));
     }
-    
+
     streams
 }

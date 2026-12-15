@@ -17,7 +17,11 @@ fn main() {
 
     // Version: u16 at offset 24 (0x003E for V3)
     let version = u16::from_le_bytes([data[24], data[25]]);
-    eprintln!("OLE version: 0x{:04X} ({})", version, if version == 0x003E { "V3" } else { "V4" });
+    eprintln!(
+        "OLE version: 0x{:04X} ({})",
+        version,
+        if version == 0x003E { "V3" } else { "V4" }
+    );
 
     // DLL version: u16 at offset 26
     let dll_ver = u16::from_le_bytes([data[26], data[27]]);
@@ -30,7 +34,10 @@ fn main() {
     // Sector size: u16 at offset 30 (0x0009 = 512 bytes for V3)
     let sector_shift = u16::from_le_bytes([data[30], data[31]]);
     let sector_size = 1u32 << sector_shift;
-    eprintln!("Sector shift: {} (sector size: {} bytes)", sector_shift, sector_size);
+    eprintln!(
+        "Sector shift: {} (sector size: {} bytes)",
+        sector_shift, sector_size
+    );
 
     // Mini sector size
     let mini_shift = u16::from_le_bytes([data[32], data[33]]);
@@ -52,8 +59,8 @@ fn main() {
 
         // MSI CLSID: {000C1084-0000-0000-C000-000000000046}
         let msi_clsid: [u8; 16] = [
-            0x00, 0x0C, 0x10, 0x84, 0x00, 0x00, 0x00, 0x00,
-            0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
+            0x00, 0x0C, 0x10, 0x84, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x46,
         ];
         if root_clsid == msi_clsid {
             eprintln!("CLSID matches MSI package CLSID ✓");
@@ -68,9 +75,20 @@ fn main() {
         // Also check root entry name
         let name_len = u16::from_le_bytes([data[dir_offset + 64], data[dir_offset + 65]]) as usize;
         let name_bytes = &data[dir_offset..dir_offset + name_len.min(64)];
-        let name: String = name_bytes.chunks(2)
-            .map(|c| if c.len() == 2 { char::from_u32(u16::from_le_bytes([c[0], c[1]]) as u32).unwrap_or('?') } else { '?' })
+        let name: String = name_bytes
+            .chunks(2)
+            .map(|c| {
+                if c.len() == 2 {
+                    char::from_u32(u16::from_le_bytes([c[0], c[1]]) as u32).unwrap_or('?')
+                } else {
+                    '?'
+                }
+            })
             .collect();
-        eprintln!("Root entry name: {:?} ({} bytes)", name.trim_end_matches('\0'), name_len);
+        eprintln!(
+            "Root entry name: {:?} ({} bytes)",
+            name.trim_end_matches('\0'),
+            name_len
+        );
     }
 }

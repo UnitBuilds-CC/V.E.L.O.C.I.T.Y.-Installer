@@ -610,7 +610,10 @@ SETUP_TYPE = "minimal"
 "#;
         let manifest = parse_manifest_str(toml).unwrap();
         let dl = &manifest.fetch.as_ref().unwrap().files.download[0];
-        let config = dl.installer.as_ref().expect("installer config should be present");
+        let config = dl
+            .installer
+            .as_ref()
+            .expect("installer config should be present");
 
         assert_eq!(config.args.as_deref(), Some("/sAll /rs /rps /l /tdi /qb"));
         assert_eq!(config.success_codes.as_ref().unwrap(), &vec![0, 3010]);
@@ -647,7 +650,10 @@ timeout_secs = 1800
 "#;
         let manifest = parse_manifest_str(toml).unwrap();
         let dl = &manifest.fetch.as_ref().unwrap().files.download[0];
-        let config = dl.installer.as_ref().expect("installer config should be present");
+        let config = dl
+            .installer
+            .as_ref()
+            .expect("installer config should be present");
 
         assert_eq!(config.args.as_deref(), Some("--quiet --norestart"));
         assert_eq!(config.timeout_secs, Some(1800));

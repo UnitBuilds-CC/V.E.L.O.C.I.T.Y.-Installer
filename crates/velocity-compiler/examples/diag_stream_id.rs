@@ -7,7 +7,8 @@ fn main() {
     let cursor = Cursor::new(&data);
     let mut comp = cfb::CompoundFile::open(cursor).expect("open CFB");
 
-    let stream_info: Vec<_> = comp.walk()
+    let stream_info: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -58,7 +59,12 @@ fn main() {
             _ => "???",
         };
 
-        eprintln!("Stream: {} ({} bytes) = {}", hex_encode(name), buf.len(), identity);
+        eprintln!(
+            "Stream: {} ({} bytes) = {}",
+            hex_encode(name),
+            buf.len(),
+            identity
+        );
 
         if identity == "_Tables" {
             eprintln!("  _Tables hex: {:02x?}", &buf);

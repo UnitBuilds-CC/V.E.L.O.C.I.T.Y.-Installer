@@ -9,7 +9,8 @@ fn main() {
     let mut comp = cfb::CompoundFile::open(cursor).expect("open CFB");
 
     // Collect all stream paths and names
-    let stream_info: Vec<_> = comp.walk()
+    let stream_info: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -47,7 +48,10 @@ fn main() {
     let header = u32::from_le_bytes([pool_data[0], pool_data[1], pool_data[2], pool_data[3]]);
     let codepage = header & 0xFFFF;
     let long_refs = (header >> 31) & 1 == 1;
-    eprintln!("\nString pool: codepage={}, long_refs={}", codepage, long_refs);
+    eprintln!(
+        "\nString pool: codepage={}, long_refs={}",
+        codepage, long_refs
+    );
 
     // Parse entries: each is u16 length + u16 refcount
     let mut offset = 4;
@@ -68,14 +72,25 @@ fn main() {
     for (i, (len, _rc)) in entries.iter().enumerate() {
         let len = *len as usize;
         if data_off + len > string_data.len() {
-            eprintln!("ERROR: String {} beyond data (off={}, len={}, data={})", i+1, data_off, len, string_data.len());
+            eprintln!(
+                "ERROR: String {} beyond data (off={}, len={}, data={})",
+                i + 1,
+                data_off,
+                len,
+                string_data.len()
+            );
             break;
         }
-        let s = String::from_utf8_lossy(&string_data[data_off..data_off+len]).to_string();
+        let s = String::from_utf8_lossy(&string_data[data_off..data_off + len]).to_string();
         strings.push(s);
         data_off += len;
     }
-    eprintln!("Decoded {} strings, consumed {}/{} data bytes", strings.len(), data_off, string_data.len());
+    eprintln!(
+        "Decoded {} strings, consumed {}/{} data bytes",
+        strings.len(),
+        data_off,
+        string_data.len()
+    );
 
     // Print all strings
     eprintln!("\n--- String Pool ---");
@@ -85,33 +100,59 @@ fn main() {
 
     // Decode Property table (column-major, 2 string cols, short refs = 2 bytes each)
     let row_count = property_data.len() / 4;
-    eprintln!("\n--- Property Table ({} rows, {} bytes) ---", row_count, property_data.len());
+    eprintln!(
+        "\n--- Property Table ({} rows, {} bytes) ---",
+        row_count,
+        property_data.len()
+    );
     eprintln!("Hex: {:02x?}", &property_data);
 
     // Col 1: Property names
     let mut col1: Vec<u16> = Vec::new();
     for i in 0..row_count {
         let off = i * 2;
-        col1.push(u16::from_le_bytes([property_data[off], property_data[off+1]]));
+        col1.push(u16::from_le_bytes([
+            property_data[off],
+            property_data[off + 1],
+        ]));
     }
     // Col 2: Property values
     let mut col2: Vec<u16> = Vec::new();
     for i in 0..row_count {
         let off = row_count * 2 + i * 2;
-        col2.push(u16::from_le_bytes([property_data[off], property_data[off+1]]));
+        col2.push(u16::from_le_bytes([
+            property_data[off],
+            property_data[off + 1],
+        ]));
     }
 
     eprintln!("\nDecoded rows:");
     for i in 0..row_count {
         let nid = col1[i];
         let vid = col2[i];
-        let name = if (nid as usize) < strings.len() { &strings[nid as usize] } else { "<BAD>" };
-        let val = if (vid as usize) < strings.len() { &strings[vid as usize] } else { "<BAD>" };
-        eprintln!("  Row {}: name_id={} ({:?}) -> value_id={} ({:?})", i, nid, name, vid, val);
+        let name = if (nid as usize) < strings.len() {
+            &strings[nid as usize]
+        } else {
+            "<BAD>"
+        };
+        let val = if (vid as usize) < strings.len() {
+            &strings[vid as usize]
+        } else {
+            "<BAD>"
+        };
+        eprintln!(
+            "  Row {}: name_id={} ({:?}) -> value_id={} ({:?})",
+            i, nid, name, vid, val
+        );
     }
 
     // Verify string data length
-    let expected: usize = entries.iter().map(|(l,_)| *l as usize).sum();
+    let expected: usize = entries.iter().map(|(l, _)| *l as usize).sum();
     eprintln!("\n--- Verification ---");
-    eprintln!("Expected data len: {}, actual: {}, match: {}", expected, string_data.len(), expected == string_data.len());
+    eprintln!(
+        "Expected data len: {}, actual: {}, match: {}",
+        expected,
+        string_data.len(),
+        expected == string_data.len()
+    );
 }

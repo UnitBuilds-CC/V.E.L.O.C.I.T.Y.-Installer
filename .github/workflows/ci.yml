@@ -86,13 +86,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # Build the runtime first so e2e tests can find it
-      - name: Build runtime for e2e tests
-        run: cargo build --release -p velocity-runtime
+      # Build runtime and CLI first so e2e tests can find them
+      - name: Build runtime and CLI for e2e tests
+        run: cargo build --release -p velocity-runtime -p velocity-cli
 
-      # Run all tests INCLUDING the ignored e2e tests
-      - name: Run all tests (including e2e)
-        run: cargo test --workspace -- --include-ignored
+      # Run workspace unit/integration tests and compiler e2e tests
+      - name: Run workspace unit & integration tests
+        run: cargo test --workspace
+      - name: Run compiler e2e tests
+        run: cargo test -p velocity-compiler --test e2e -- --include-ignored
 
   # ---------------------------------------------------------------------------
   # Build Release (all platforms)
@@ -210,8 +212,10 @@ jobs:
           path: artifacts
 
       - name: Import signing certificate
+        shell: bash
         env:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
         run: |
           if [ -z "$APPLE_CERTIFICATE_PASSWORD" ]; then
             echo "No macOS signing certificate configured, skipping."
@@ -222,9 +226,6 @@ jobs:
           security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security default-keychain -s build.keychain
           security unlock-keychain -p "" build.keychain
-        shell: bash
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
 
       - name: Sign binaries
         run: |

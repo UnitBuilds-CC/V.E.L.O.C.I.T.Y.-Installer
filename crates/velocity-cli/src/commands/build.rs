@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use std::path::PathBuf;
 
 /// Run the build command.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     output: Option<String>,
     compression: i32,

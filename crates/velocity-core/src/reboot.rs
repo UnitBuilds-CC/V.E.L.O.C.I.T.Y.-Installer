@@ -315,8 +315,10 @@ fn append_pending_rename(source: &str, destination: &str) -> Result<()> {
                 // Decode REG_MULTI_SZ: bytes are null-separated strings, terminated by double null
                 let bytes: Vec<u16> = reg_value
                     .bytes
-                    .chunks_exact(2)
-                    .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|chunk| u16::from_le_bytes(*chunk))
                     .collect();
 
                 let full_string = String::from_utf16_lossy(&bytes);

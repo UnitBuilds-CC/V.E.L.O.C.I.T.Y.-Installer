@@ -5,7 +5,8 @@ fn main() {
     // === Build MSI with velocity-msi ===
     eprintln!("=== Building MSI with velocity-msi ===");
     let data = build_velocity_msi();
-    let path = r"C:\Users\visse\OneDrive\Documentos\V.E.L.O.C.I.T.Y.-Installer-master\velocity_test.msi";
+    let path =
+        r"C:\Users\visse\OneDrive\Documentos\V.E.L.O.C.I.T.Y.-Installer-master\velocity_test.msi";
     std::fs::write(path, &data).unwrap();
     eprintln!("Written: {} bytes -> {}", data.len(), path);
 
@@ -69,18 +70,41 @@ fn build_velocity_msi() -> Vec<u8> {
     builder.set_template("x64", 1033);
 
     // Property table
-    builder.create_table("Property", vec![
-        Column::build("Property").string(72).primary_key().build(),
-        Column::build("Value").string(255).nullable().localizable().build(),
-    ]).unwrap();
-    builder.insert_rows("Property", vec![
-        vec![Value::from("ProductName"), Value::from("Velocity Test Product")],
-        vec![Value::from("ProductVersion"), Value::from("1.0.0")],
-        vec![Value::from("Manufacturer"), Value::from("Test Corp")],
-        vec![Value::from("ProductCode"), Value::from("{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}")],
-        vec![Value::from("UpgradeCode"), Value::from("{11111111-2222-3333-4444-555555555555}")],
-        vec![Value::from("ProductLanguage"), Value::from("1033")],
-    ]).unwrap();
+    builder
+        .create_table(
+            "Property",
+            vec![
+                Column::build("Property").string(72).primary_key().build(),
+                Column::build("Value")
+                    .string(255)
+                    .nullable()
+                    .localizable()
+                    .build(),
+            ],
+        )
+        .unwrap();
+    builder
+        .insert_rows(
+            "Property",
+            vec![
+                vec![
+                    Value::from("ProductName"),
+                    Value::from("Velocity Test Product"),
+                ],
+                vec![Value::from("ProductVersion"), Value::from("1.0.0")],
+                vec![Value::from("Manufacturer"), Value::from("Test Corp")],
+                vec![
+                    Value::from("ProductCode"),
+                    Value::from("{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}"),
+                ],
+                vec![
+                    Value::from("UpgradeCode"),
+                    Value::from("{11111111-2222-3333-4444-555555555555}"),
+                ],
+                vec![Value::from("ProductLanguage"), Value::from("1033")],
+            ],
+        )
+        .unwrap();
 
     builder.build().unwrap()
 }
@@ -88,7 +112,8 @@ fn build_velocity_msi() -> Vec<u8> {
 fn dump_ole_structure(data: &[u8]) {
     let mut comp = cfb::CompoundFile::open(Cursor::new(data)).unwrap();
 
-    let streams: Vec<_> = comp.walk()
+    let streams: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -98,7 +123,15 @@ fn dump_ole_structure(data: &[u8]) {
         let mut s = comp.open_stream(path).unwrap();
         let mut buf = Vec::new();
         s.read_to_end(&mut buf).unwrap();
-        eprintln!("  {} ({} bytes): {:?}", name, buf.len(),
-            if buf.len() <= 32 { &buf[..] } else { &buf[..16] });
+        eprintln!(
+            "  {} ({} bytes): {:?}",
+            name,
+            buf.len(),
+            if buf.len() <= 32 {
+                &buf[..]
+            } else {
+                &buf[..16]
+            }
+        );
     }
 }

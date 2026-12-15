@@ -42,10 +42,14 @@ fn compare_table(comp: &[u8], test: &[u8], table_name: &str) {
         (Some(ct), Some(tt)) => {
             let comp_rows: Vec<_> = ct.rows().collect();
             let test_rows: Vec<_> = tt.rows().collect();
-            
+
             if comp_rows.len() != test_rows.len() {
-                println!("{}: DIFFERENT row count! Compiler={}, Test={}", 
-                    table_name, comp_rows.len(), test_rows.len());
+                println!(
+                    "{}: DIFFERENT row count! Compiler={}, Test={}",
+                    table_name,
+                    comp_rows.len(),
+                    test_rows.len()
+                );
                 return;
             }
 
@@ -68,7 +72,12 @@ fn compare_table(comp: &[u8], test: &[u8], table_name: &str) {
             if diffs == 0 {
                 println!("{}: {} rows - IDENTICAL", table_name, comp_rows.len());
             } else {
-                println!("{}: {} rows, {} DIFFERENCES", table_name, comp_rows.len(), diffs);
+                println!(
+                    "{}: {} rows, {} DIFFERENCES",
+                    table_name,
+                    comp_rows.len(),
+                    diffs
+                );
             }
         }
         (None, None) => println!("{}: not in either MSI", table_name),
@@ -82,8 +91,12 @@ fn compare_summary_info(comp: &[u8], test: &[u8]) {
     let comp_streams = list_streams(comp);
     let test_streams = list_streams(test);
 
-    let comp_summary = comp_streams.iter().find(|(n, _)| n.contains("SummaryInformation"));
-    let test_summary = test_streams.iter().find(|(n, _)| n.contains("SummaryInformation"));
+    let comp_summary = comp_streams
+        .iter()
+        .find(|(n, _)| n.contains("SummaryInformation"));
+    let test_summary = test_streams
+        .iter()
+        .find(|(n, _)| n.contains("SummaryInformation"));
 
     match (comp_summary, test_summary) {
         (Some((_, comp_data)), Some((_, test_data))) => {
@@ -96,17 +109,34 @@ fn compare_summary_info(comp: &[u8], test: &[u8]) {
                 // Show first difference
                 for (i, (a, b)) in comp_data.iter().zip(test_data.iter()).enumerate() {
                     if a != b {
-                        println!("  First diff at byte {}: compiler=0x{:02x}, test=0x{:02x}", i, a, b);
+                        println!(
+                            "  First diff at byte {}: compiler=0x{:02x}, test=0x{:02x}",
+                            i, a, b
+                        );
                         // Show context
                         let start = i.saturating_sub(4);
                         let end = (i + 16).min(comp_data.len()).min(test_data.len());
-                        println!("  Compiler[{}..{}]: {:?}", start, end, &comp_data[start..end]);
-                        println!("  Test[{}..{}]:     {:?}", start, end, &test_data[start..end]);
+                        println!(
+                            "  Compiler[{}..{}]: {:?}",
+                            start,
+                            end,
+                            &comp_data[start..end]
+                        );
+                        println!(
+                            "  Test[{}..{}]:     {:?}",
+                            start,
+                            end,
+                            &test_data[start..end]
+                        );
                         break;
                     }
                 }
                 if comp_data.len() != test_data.len() {
-                    println!("  Size difference: compiler={} test={}", comp_data.len(), test_data.len());
+                    println!(
+                        "  Size difference: compiler={} test={}",
+                        comp_data.len(),
+                        test_data.len()
+                    );
                 }
             }
         }
@@ -121,22 +151,29 @@ fn compare_string_pool(comp: &[u8], test: &[u8]) {
     // String pool streams have specific encoded names
     // _StringPool and _StringData
     // Find streams that are likely string pools (large, non-table)
-    let comp_strpool = comp_streams.iter()
+    let comp_strpool = comp_streams
+        .iter()
         .filter(|(n, _)| !n.contains("SummaryInformation"))
         .collect::<Vec<_>>();
-    let test_strpool = test_streams.iter()
+    let test_strpool = test_streams
+        .iter()
         .filter(|(n, _)| !n.contains("SummaryInformation"))
         .collect::<Vec<_>>();
 
     println!("Compiler has {} non-summary streams", comp_strpool.len());
     println!("Test has {} non-summary streams", test_strpool.len());
-    
+
     // Compare stream sizes to find differences
     let mut size_diffs = 0;
     for (i, ((cn, cd), (tn, td))) in comp_strpool.iter().zip(test_strpool.iter()).enumerate() {
         if cd.len() != td.len() {
-            println!("  Stream {}: size differs - compiler={} test={} (diff={})", 
-                i, cd.len(), td.len(), cd.len() as i64 - td.len() as i64);
+            println!(
+                "  Stream {}: size differs - compiler={} test={} (diff={})",
+                i,
+                cd.len(),
+                td.len(),
+                cd.len() as i64 - td.len() as i64
+            );
             size_diffs += 1;
         }
     }
@@ -149,19 +186,26 @@ fn list_streams(data: &[u8]) -> Vec<(String, Vec<u8>)> {
     let cursor = Cursor::new(data);
     let mut comp = cfb::CompoundFile::open(cursor).unwrap();
     let mut streams = Vec::new();
-    
+
     // Collect paths first
-    let paths: Vec<_> = comp.walk()
+    let paths: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
-        .map(|e| (e.path().to_path_buf(), e.name().to_string(), e.len() as usize))
+        .map(|e| {
+            (
+                e.path().to_path_buf(),
+                e.name().to_string(),
+                e.len() as usize,
+            )
+        })
         .collect();
-    
+
     for (path, name, _size) in paths {
         let mut stream = comp.open_stream(&path).unwrap();
         let mut data = Vec::new();
         stream.read_to_end(&mut data).unwrap();
         streams.push((name, data));
     }
-    
+
     streams
 }

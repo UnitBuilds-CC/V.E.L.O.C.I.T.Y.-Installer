@@ -86,8 +86,8 @@ pub fn read_payload(exe_path: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
     }
 
     // Fast path: read the trailer (last 8 bytes) to get the marker offset
-    let marker_pos = read_trailer(&mut file, file_len)
-        .or_else(|_| find_marker(&mut file, file_len))?;
+    let marker_pos =
+        read_trailer(&mut file, file_len).or_else(|_| find_marker(&mut file, file_len))?;
 
     // Read past the marker
     file.seek(SeekFrom::Start(marker_pos + PAYLOAD_MARKER.len() as u64))?;
@@ -189,8 +189,8 @@ pub fn get_base_exe_size(exe_path: &Path) -> Result<u64> {
         )));
     }
 
-    let marker_pos = read_trailer(&mut file, file_len)
-        .or_else(|_| find_marker(&mut file, file_len))?;
+    let marker_pos =
+        read_trailer(&mut file, file_len).or_else(|_| find_marker(&mut file, file_len))?;
     Ok(marker_pos)
 }
 

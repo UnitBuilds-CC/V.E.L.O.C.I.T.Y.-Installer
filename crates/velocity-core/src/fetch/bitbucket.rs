@@ -1,8 +1,8 @@
 //! Bitbucket API client for fetching release information.
 
+use super::{hardened_agent, match_glob, ReleaseAsset, VersionInfo, VersionResolver};
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use super::{VersionInfo, ReleaseAsset, VersionResolver, match_glob, hardened_agent};
 
 /// Bitbucket API client for fetching release information.
 pub struct BitbucketClient {
@@ -23,7 +23,10 @@ impl BitbucketClient {
     pub fn new(repo: &str, api_url: Option<&str>, auth_token: Option<&str>) -> Result<Self> {
         let parts: Vec<&str> = repo.split('/').collect();
         if parts.len() != 2 {
-            anyhow::bail!("Invalid repository format: {}. Expected 'workspace/repo'", repo);
+            anyhow::bail!(
+                "Invalid repository format: {}. Expected 'workspace/repo'",
+                repo
+            );
         }
 
         let api_url = api_url
@@ -42,14 +45,17 @@ impl BitbucketClient {
     }
 
     fn make_request(&self, endpoint: &str) -> Result<ureq::Response> {
-        let url = format!("{}/repositories/{}/{}{}", self.api_url, self.workspace, self.repo, endpoint);
-        
+        let url = format!(
+            "{}/repositories/{}/{}{}",
+            self.api_url, self.workspace, self.repo, endpoint
+        );
+
         let mut req = self.client.get(&url);
-        
+
         if let Some(ref token) = self.auth_token {
             req = req.set("Authorization", &format!("Bearer {}", token));
         }
-        
+
         req.call()
             .with_context(|| format!("Failed to fetch from Bitbucket API: {}", url))
     }
@@ -100,18 +106,18 @@ impl VersionResolver for BitbucketClient {
         let refs: serde_json::Value = response
             .into_json()
             .context("Failed to parse Bitbucket tags response")?;
-        
-        let values = refs["values"].as_array()
+
+        let values = refs["values"]
+            .as_array()
             .context("No tags found in repository")?;
-        
+
         if values.is_empty() {
             anyhow::bail!("No tags found in repository");
         }
 
         let latest_tag = &values[0];
-        let tag_name = latest_tag["name"].as_str()
-            .context("Invalid tag format")?;
-        
+        let tag_name = latest_tag["name"].as_str().context("Invalid tag format")?;
+
         // Get downloads for this repository
         let downloads_response = self.make_request("/downloads")?;
         let downloads: BitbucketDownloads = downloads_response
@@ -122,14 +128,20 @@ impl VersionResolver for BitbucketClient {
             version: tag_name.to_string(),
             name: Some(tag_name.to_string()),
             body: None,
-            published_at: latest_tag["target"]["date"].as_str().map(|s: &str| s.to_string()),
-            assets: downloads.values.into_iter().map(|d| ReleaseAsset {
-                name: d.name,
-                download_url: d.links.self_link.href,
-                size: d.size,
-                content_type: None,
-                download_count: 0,
-            }).collect(),
+            published_at: latest_tag["target"]["date"]
+                .as_str()
+                .map(|s: &str| s.to_string()),
+            assets: downloads
+                .values
+                .into_iter()
+                .map(|d| ReleaseAsset {
+                    name: d.name,
+                    download_url: d.links.self_link.href,
+                    size: d.size,
+                    content_type: None,
+                    download_count: 0,
+                })
+                .collect(),
         })
     }
 
@@ -138,7 +150,7 @@ impl VersionResolver for BitbucketClient {
         let tag_ref: BitbucketRef = response
             .into_json()
             .context("Failed to parse Bitbucket tag response")?;
-        
+
         // Get downloads
         let downloads_response = self.make_request("/downloads")?;
         let downloads: BitbucketDownloads = downloads_response
@@ -150,18 +162,29 @@ impl VersionResolver for BitbucketClient {
             name: Some(tag_ref.name),
             body: tag_ref.target.message,
             published_at: tag_ref.target.date,
-            assets: downloads.values.into_iter().map(|d| ReleaseAsset {
-                name: d.name,
-                download_url: d.links.self_link.href,
-                size: d.size,
-                content_type: None,
-                download_count: 0,
-            }).collect(),
+            assets: downloads
+                .values
+                .into_iter()
+                .map(|d| ReleaseAsset {
+                    name: d.name,
+                    download_url: d.links.self_link.href,
+                    size: d.size,
+                    content_type: None,
+                    download_count: 0,
+                })
+                .collect(),
         })
     }
 
-    fn find_asset<'a>(&self, version_info: &'a VersionInfo, pattern: &str) -> Option<&'a ReleaseAsset> {
-        version_info.assets.iter().find(|asset| match_glob(pattern, &asset.name))
+    fn find_asset<'a>(
+        &self,
+        version_info: &'a VersionInfo,
+        pattern: &str,
+    ) -> Option<&'a ReleaseAsset> {
+        version_info
+            .assets
+            .iter()
+            .find(|asset| match_glob(pattern, &asset.name))
     }
 }
 
@@ -179,7 +202,12 @@ mod tests {
 
     #[test]
     fn test_bitbucket_client_custom_api() {
-        let client = BitbucketClient::new("ws/rp", Some("https://bitbucket.example.com/rest/api/1.0"), None).unwrap();
+        let client = BitbucketClient::new(
+            "ws/rp",
+            Some("https://bitbucket.example.com/rest/api/1.0"),
+            None,
+        )
+        .unwrap();
         assert_eq!(client.api_url, "https://bitbucket.example.com/rest/api/1.0");
     }
 
@@ -217,8 +245,10 @@ mod tests {
         assert_eq!(downloads.values.len(), 1);
         assert_eq!(downloads.values[0].name, "myapp-v1.0.0-win-x64.zip");
         assert_eq!(downloads.values[0].size, 5000000);
-        assert_eq!(downloads.values[0].links.self_link.href,
-            "https://api.bitbucket.org/2.0/repositories/ws/repo/downloads/myapp-v1.0.0-win-x64.zip");
+        assert_eq!(
+            downloads.values[0].links.self_link.href,
+            "https://api.bitbucket.org/2.0/repositories/ws/repo/downloads/myapp-v1.0.0-win-x64.zip"
+        );
     }
 
     #[test]
@@ -246,15 +276,13 @@ mod tests {
             name: None,
             body: None,
             published_at: None,
-            assets: vec![
-                ReleaseAsset {
-                    name: "myapp-v1.0.0-win-x64.zip".to_string(),
-                    download_url: "https://example.com/dl.zip".to_string(),
-                    size: 100,
-                    content_type: None,
-                    download_count: 0,
-                },
-            ],
+            assets: vec![ReleaseAsset {
+                name: "myapp-v1.0.0-win-x64.zip".to_string(),
+                download_url: "https://example.com/dl.zip".to_string(),
+                size: 100,
+                content_type: None,
+                download_count: 0,
+            }],
         };
 
         assert!(client.find_asset(&version_info, "*.zip").is_some());

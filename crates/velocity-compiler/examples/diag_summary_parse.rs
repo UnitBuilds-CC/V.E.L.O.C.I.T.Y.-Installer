@@ -7,7 +7,8 @@ fn main() {
     let cursor = Cursor::new(&data);
     let mut comp = cfb::CompoundFile::open(cursor).expect("open CFB");
 
-    let stream_info: Vec<_> = comp.walk()
+    let stream_info: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -25,8 +26,12 @@ fn main() {
     eprintln!("SummaryInfo stream not found!");
 }
 
-fn read_u16(d: &[u8], off: usize) -> u16 { u16::from_le_bytes([d[off], d[off+1]]) }
-fn read_u32(d: &[u8], off: usize) -> u32 { u32::from_le_bytes([d[off], d[off+1], d[off+2], d[off+3]]) }
+fn read_u16(d: &[u8], off: usize) -> u16 {
+    u16::from_le_bytes([d[off], d[off + 1]])
+}
+fn read_u32(d: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes([d[off], d[off + 1], d[off + 2], d[off + 3]])
+}
 
 fn parse_summary(buf: &[u8]) {
     eprintln!("SummaryInfo: {} bytes", buf.len());
@@ -40,8 +45,14 @@ fn parse_summary(buf: &[u8]) {
     let section_count = read_u32(buf, 24);
     let section_offset = read_u32(buf, 44);
 
-    eprintln!("BOM: 0x{:04x}, FmtVer: {}, OS: {}.{} platform={}", bom, fmt_ver, os_major, os_minor, platform);
-    eprintln!("Sections: {}, first at offset {}", section_count, section_offset);
+    eprintln!(
+        "BOM: 0x{:04x}, FmtVer: {}, OS: {}.{} platform={}",
+        bom, fmt_ver, os_major, os_minor, platform
+    );
+    eprintln!(
+        "Sections: {}, first at offset {}",
+        section_count, section_offset
+    );
 
     let so = section_offset as usize;
     let sec_size = read_u32(buf, so);
@@ -76,24 +87,38 @@ fn parse_summary(buf: &[u8]) {
         };
 
         match ptype {
-            2 | 3 => { // VT_I2, VT_I4
+            2 | 3 => {
+                // VT_I2, VT_I4
                 let val = read_u32(buf, abs_off as usize + 4) as i32;
                 eprintln!("  PID {} ({}): VT_I4 = {}", pid, pid_name, val);
             }
-            30 => { // VT_LPSTR
+            30 => {
+                // VT_LPSTR
                 let len = read_u32(buf, abs_off as usize + 4) as usize;
                 let str_bytes = &buf[abs_off as usize + 8..abs_off as usize + 8 + len];
-                let s = String::from_utf8_lossy(str_bytes).trim_end_matches('\0').to_string();
-                eprintln!("  PID {} ({}): VT_LPSTR len={} = {:?}", pid, pid_name, len, s);
+                let s = String::from_utf8_lossy(str_bytes)
+                    .trim_end_matches('\0')
+                    .to_string();
+                eprintln!(
+                    "  PID {} ({}): VT_LPSTR len={} = {:?}",
+                    pid, pid_name, len, s
+                );
             }
-            64 => { // VT_FILETIME
+            64 => {
+                // VT_FILETIME
                 let lo = read_u32(buf, abs_off as usize + 4);
                 let hi = read_u32(buf, abs_off as usize + 8);
-                eprintln!("  PID {} ({}): VT_FILETIME = 0x{:08x}{:08x}", pid, pid_name, hi, lo);
+                eprintln!(
+                    "  PID {} ({}): VT_FILETIME = 0x{:08x}{:08x}",
+                    pid, pid_name, hi, lo
+                );
             }
             _ => {
                 let val = read_u32(buf, abs_off as usize + 4);
-                eprintln!("  PID {} ({}): type={} val=0x{:08x}", pid, pid_name, ptype, val);
+                eprintln!(
+                    "  PID {} ({}): type={} val=0x{:08x}",
+                    pid, pid_name, ptype, val
+                );
             }
         }
     }

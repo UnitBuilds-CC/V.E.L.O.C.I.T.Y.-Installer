@@ -14,7 +14,10 @@ use velocity_core::fetch::execute_with_config;
 
 fn test_dir() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent().unwrap().parent().unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
         .join("test_silent_install")
 }
 
@@ -47,28 +50,28 @@ fn test_custom_installer_e2e() {
     config.timeout_secs = Some(30);
 
     // Pre-install: create a marker file
-    config.pre_install = vec![
-        format!("powershell -Command \"Set-Content -Path '{}' -Value 'pre_install'\"", pre_marker.display()),
-    ];
+    config.pre_install = vec![format!(
+        "powershell -Command \"Set-Content -Path '{}' -Value 'pre_install'\"",
+        pre_marker.display()
+    )];
 
     // Post-install: create a marker file
-    config.post_install = vec![
-        format!("powershell -Command \"Set-Content -Path '{}' -Value 'post_install'\"", post_marker.display()),
-    ];
+    config.post_install = vec![format!(
+        "powershell -Command \"Set-Content -Path '{}' -Value 'post_install'\"",
+        post_marker.display()
+    )];
 
     // Environment variables
-    config.env.insert("VELOCITY_TEST".to_string(), "custom_value".to_string());
+    config
+        .env
+        .insert("VELOCITY_TEST".to_string(), "custom_value".to_string());
 
     println!("=== Custom Installer E2E Test ===");
     println!("Installer: {}", bat.display());
     println!("Install dir: {}", install_dir.path().display());
     println!("Config: {:?}", config);
 
-    let result = execute_with_config(
-        &bat,
-        &config,
-        Some(install_dir.path()),
-    );
+    let result = execute_with_config(&bat, &config, Some(install_dir.path()));
 
     match &result {
         Ok(install_result) => {
@@ -85,15 +88,27 @@ fn test_custom_installer_e2e() {
     assert_eq!(install_result.exit_code, 0);
 
     // Verify pre-install command ran
-    assert!(pre_marker.exists(), "Pre-install command should have created marker file");
+    assert!(
+        pre_marker.exists(),
+        "Pre-install command should have created marker file"
+    );
     let pre_content = std::fs::read_to_string(&pre_marker).unwrap_or_default();
-    assert!(pre_content.contains("pre_install"), "Pre-install marker should contain 'pre_install'");
+    assert!(
+        pre_content.contains("pre_install"),
+        "Pre-install marker should contain 'pre_install'"
+    );
     println!("✓ Pre-install command executed correctly");
 
     // Verify post-install command ran
-    assert!(post_marker.exists(), "Post-install command should have created marker file");
+    assert!(
+        post_marker.exists(),
+        "Post-install command should have created marker file"
+    );
     let post_content = std::fs::read_to_string(&post_marker).unwrap_or_default();
-    assert!(post_content.contains("post_install"), "Post-install marker should contain 'post_install'");
+    assert!(
+        post_content.contains("post_install"),
+        "Post-install marker should contain 'post_install'"
+    );
     println!("✓ Post-install command executed correctly");
 
     // Verify the batch file received the correct args

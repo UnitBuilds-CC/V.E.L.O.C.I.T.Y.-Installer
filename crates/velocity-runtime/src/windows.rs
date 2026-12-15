@@ -69,7 +69,7 @@ pub(super) fn run() -> Result<()> {
     // flow instead of the normal bundled extraction flow.
     if let Some(ref fetch_config) = manifest.fetch {
         info!("Cloud-fetch mode detected, delegating to fetch installer...");
-        
+
         // Determine install directory
         let install_dir = if let Some(ref dir) = args.dir {
             std::path::PathBuf::from(dir)
@@ -78,10 +78,11 @@ pub(super) fn run() -> Result<()> {
                 format!("C:\\Program Files\\{}", manifest.app.name),
             ))
             .resolve(&manifest.install.default_dir);
-            
+
             let mut resolved = default_path;
             if resolved.contains("{autopf}") {
-                let install_64bit = velocity_core::arch_detect::default_install_mode(&manifest.install.arch);
+                let install_64bit =
+                    velocity_core::arch_detect::default_install_mode(&manifest.install.arch);
                 let pf = velocity_core::arch_detect::program_files_dir(install_64bit);
                 resolved = resolved.replace("{autopf}", &pf.to_string_lossy());
             }
@@ -90,7 +91,7 @@ pub(super) fn run() -> Result<()> {
 
         // Read currently installed version (if any)
         let current_version = fetch_installer::read_installed_version(&install_dir);
-        
+
         match fetch_installer::run_fetch_install(
             fetch_config,
             &install_dir,
@@ -100,22 +101,24 @@ pub(super) fn run() -> Result<()> {
         ) {
             Ok(result) => {
                 // Version file is written inside run_fetch_install
-                
+
                 info!(
                     "Cloud-fetch install complete: v{} ({} files, {} bytes)",
                     result.version, result.files_downloaded, result.bytes_downloaded
                 );
-                
+
                 if !args.silent {
                     velocity_ui::classic::show_message(
                         "Installation Complete",
                         &format!(
                             "{} v{} has been installed successfully.\n\nInstalled to: {}",
-                            manifest.app.name, result.version, install_dir.display()
+                            manifest.app.name,
+                            result.version,
+                            install_dir.display()
                         ),
                     );
                 }
-                
+
                 // Launch app if configured
                 if let Some(ref run_exe) = manifest.install.run_after_install {
                     let exe_path = install_dir.join(run_exe);
@@ -125,7 +128,7 @@ pub(super) fn run() -> Result<()> {
                             .spawn();
                     }
                 }
-                
+
                 return Ok(());
             }
             Err(e) => {

@@ -4,12 +4,12 @@
 //! V3 is the format required by Windows Installer (MSI) packages.
 //! Supports both mini streams (< 4096 bytes) and regular streams (>= 4096 bytes).
 
-const SECTOR_SHIFT: u16 = 9;  // V3: 512 bytes (2^9)
+const SECTOR_SHIFT: u16 = 9; // V3: 512 bytes (2^9)
 const SECTOR_SIZE: usize = 512;
 const MINI_SECTOR_SHIFT: u16 = 6;
 const MINI_SECTOR_SIZE: usize = 64;
 const MINI_STREAM_CUTOFF: u32 = 4096;
-const HEADER_SIZE: usize = 512;  // V3: 512 bytes
+const HEADER_SIZE: usize = 512; // V3: 512 bytes
 const DIR_ENTRY_SIZE: usize = 128;
 const DIFAT_IN_HEADER: usize = 109;
 const ENTRIES_PER_DIR_SECTOR: usize = SECTOR_SIZE / DIR_ENTRY_SIZE; // 4 for V3
@@ -23,8 +23,7 @@ const OBJTYPE_STREAM: u8 = 2;
 
 /// MSI CLSID: {000C1084-0000-0000-C000-000000000046}
 const MSI_CLSID: [u8; 16] = [
-    0x84, 0x10, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
+    0x84, 0x10, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
 ];
 
 /// A stream to write into the OLE file
@@ -43,13 +42,13 @@ struct OleWriter {
     names: Vec<String>,
     data: Vec<Vec<u8>>,
     // Per-stream layout info (index matches names/data, 0=root)
-    is_mini: Vec<bool>,         // true = mini stream, false = regular sectors
-    start_mini: Vec<u32>,       // starting mini sector (for mini streams)
-    start_sector: Vec<u32>,     // starting regular sector (for large streams)
-    mini_stream: Vec<u8>,       // concatenated mini stream data
+    is_mini: Vec<bool>,     // true = mini stream, false = regular sectors
+    start_mini: Vec<u32>,   // starting mini sector (for mini streams)
+    start_sector: Vec<u32>, // starting regular sector (for large streams)
+    mini_stream: Vec<u8>,   // concatenated mini stream data
     // Sector layout
     num_fat_sectors: usize,
-    num_difat_sectors: usize,   // DIFAT sectors for >109 FAT sectors
+    num_difat_sectors: usize, // DIFAT sectors for >109 FAT sectors
     num_dir_sectors: usize,
     num_minifat_sectors: usize,
     mini_stream_sectors: usize,
@@ -239,30 +238,47 @@ impl OleWriter {
         file[o..o + 8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
         o += 8;
         o += 16; // CLSID (zeros)
-        file[o..o + 2].copy_from_slice(&0x003Eu16.to_le_bytes()); o += 2; // minor ver (standard CFB value)
-        file[o..o + 2].copy_from_slice(&3u16.to_le_bytes()); o += 2; // major ver (V3 for MSI)
-        file[o..o + 2].copy_from_slice(&0xFFFEu16.to_le_bytes()); o += 2; // byte order
-        file[o..o + 2].copy_from_slice(&SECTOR_SHIFT.to_le_bytes()); o += 2;
-        file[o..o + 2].copy_from_slice(&MINI_SECTOR_SHIFT.to_le_bytes()); o += 2;
+        file[o..o + 2].copy_from_slice(&0x003Eu16.to_le_bytes());
+        o += 2; // minor ver (standard CFB value)
+        file[o..o + 2].copy_from_slice(&3u16.to_le_bytes());
+        o += 2; // major ver (V3 for MSI)
+        file[o..o + 2].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        o += 2; // byte order
+        file[o..o + 2].copy_from_slice(&SECTOR_SHIFT.to_le_bytes());
+        o += 2;
+        file[o..o + 2].copy_from_slice(&MINI_SECTOR_SHIFT.to_le_bytes());
+        o += 2;
         o += 6; // reserved
-        // For V3, NumDirSectors = 0 (per MS-CFB spec, SHOULD be 0 for V3).
-        file[o..o + 4].copy_from_slice(&0u32.to_le_bytes()); o += 4;
-        file[o..o + 4].copy_from_slice(&(self.num_fat_sectors as u32).to_le_bytes()); o += 4;
-        file[o..o + 4].copy_from_slice(&(self.first_dir_sector as u32).to_le_bytes()); o += 4;
+                // For V3, NumDirSectors = 0 (per MS-CFB spec, SHOULD be 0 for V3).
+        file[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
+        o += 4;
+        file[o..o + 4].copy_from_slice(&(self.num_fat_sectors as u32).to_le_bytes());
+        o += 4;
+        file[o..o + 4].copy_from_slice(&(self.first_dir_sector as u32).to_le_bytes());
+        o += 4;
         o += 4; // transaction sig
-        file[o..o + 4].copy_from_slice(&MINI_STREAM_CUTOFF.to_le_bytes()); o += 4;
-        file[o..o + 4].copy_from_slice(&(self.first_minifat_sector as u32).to_le_bytes()); o += 4;
-        file[o..o + 4].copy_from_slice(&(self.num_minifat_sectors as u32).to_le_bytes()); o += 4;
+        file[o..o + 4].copy_from_slice(&MINI_STREAM_CUTOFF.to_le_bytes());
+        o += 4;
+        file[o..o + 4].copy_from_slice(&(self.first_minifat_sector as u32).to_le_bytes());
+        o += 4;
+        file[o..o + 4].copy_from_slice(&(self.num_minifat_sectors as u32).to_le_bytes());
+        o += 4;
         // DIFAT: first sector and count
-        let first_difat = if self.num_difat_sectors > 0 { self.first_difat_sector as u32 } else { FREE_SECT };
-        file[o..o + 4].copy_from_slice(&first_difat.to_le_bytes()); o += 4;
-        file[o..o + 4].copy_from_slice(&(self.num_difat_sectors as u32).to_le_bytes()); o += 4;
+        let first_difat = if self.num_difat_sectors > 0 {
+            self.first_difat_sector as u32
+        } else {
+            FREE_SECT
+        };
+        file[o..o + 4].copy_from_slice(&first_difat.to_le_bytes());
+        o += 4;
+        file[o..o + 4].copy_from_slice(&(self.num_difat_sectors as u32).to_le_bytes());
+        o += 4;
         // DIFAT array: first N entries are FAT sector numbers, rest must be FREE_SECT
         for i in 0..DIFAT_IN_HEADER {
             let val = if i < self.num_fat_sectors {
                 (self.first_fat_sector + i) as u32
             } else {
-                FREE_SECT  // MS-CFB: unused header DIFAT entries = FREE_SECT (-1)
+                FREE_SECT // MS-CFB: unused header DIFAT entries = FREE_SECT (-1)
             };
             file[o..o + 4].copy_from_slice(&val.to_le_bytes());
             o += 4;
@@ -363,7 +379,8 @@ impl OleWriter {
 
                 for i in start_idx..end_idx {
                     let entry_off = base + (i - start_idx) * 4;
-                    file[entry_off..entry_off + 4].copy_from_slice(&((self.first_fat_sector + i) as u32).to_le_bytes());
+                    file[entry_off..entry_off + 4]
+                        .copy_from_slice(&((self.first_fat_sector + i) as u32).to_le_bytes());
                 }
 
                 // Next DIFAT sector pointer (last entry in the sector)
@@ -416,7 +433,15 @@ impl OleWriter {
         for i in 0..sorted_ids.len() {
             let dir_pos = i + 1;
             let stream_id = sorted_ids[i];
-            self.write_dir_entry_pos(file, base, dir_pos, stream_id, tree_root, &tree, &sorted_ids);
+            self.write_dir_entry_pos(
+                file,
+                base,
+                dir_pos,
+                stream_id,
+                tree_root,
+                &tree,
+                &sorted_ids,
+            );
         }
     }
 
@@ -424,13 +449,23 @@ impl OleWriter {
     /// `dir_pos` = position in directory (0 = root, 1+ = streams in sorted order).
     /// `stream_id` = index into names/data arrays.
     /// Tree node IDs are directory positions (0, 1, 2, ...).
-    fn write_dir_entry_pos(&self, file: &mut [u8], base: usize, dir_pos: usize, stream_id: usize,
-                           root_child: i32, tree: &DirTree, _sorted_ids: &[usize]) {
+    #[allow(clippy::too_many_arguments)]
+    fn write_dir_entry_pos(
+        &self,
+        file: &mut [u8],
+        base: usize,
+        dir_pos: usize,
+        stream_id: usize,
+        root_child: i32,
+        tree: &DirTree,
+        _sorted_ids: &[usize],
+    ) {
         let off = base + dir_pos * DIR_ENTRY_SIZE;
         let name_utf16: Vec<u16> = self.names[stream_id].encode_utf16().collect();
         let name_byte_len = name_utf16.len() * 2;
         let copy_bytes = name_byte_len.min(64);
-        let name_bytes: Vec<u8> = name_utf16.iter()
+        let name_bytes: Vec<u8> = name_utf16
+            .iter()
             .flat_map(|&c| c.to_le_bytes())
             .take(copy_bytes)
             .collect();
@@ -438,9 +473,17 @@ impl OleWriter {
 
         let name_len_with_null = (name_utf16.len() as u16 + 1) * 2;
         file[off + 64..off + 66].copy_from_slice(&name_len_with_null.to_le_bytes());
-        file[off + 66] = if dir_pos == 0 { OBJTYPE_ROOT } else { OBJTYPE_STREAM };
+        file[off + 66] = if dir_pos == 0 {
+            OBJTYPE_ROOT
+        } else {
+            OBJTYPE_STREAM
+        };
         // Color: 0 = red, 1 = black
-        let color = if dir_pos == 0 { 1 } else { tree.colors.get(&dir_pos).copied().unwrap_or(1) };
+        let color = if dir_pos == 0 {
+            1
+        } else {
+            tree.colors.get(&dir_pos).copied().unwrap_or(1)
+        };
         file[off + 67] = color;
 
         let (left, right, child) = if dir_pos == 0 {
@@ -461,7 +504,8 @@ impl OleWriter {
 
         // Starting sector/mini-sector
         if dir_pos == 0 {
-            file[off + 116..off + 120].copy_from_slice(&(self.first_mini_sector as u32).to_le_bytes());
+            file[off + 116..off + 120]
+                .copy_from_slice(&(self.first_mini_sector as u32).to_le_bytes());
         } else if self.is_mini[stream_id] {
             file[off + 116..off + 120].copy_from_slice(&self.start_mini[stream_id].to_le_bytes());
         } else {
@@ -489,14 +533,22 @@ impl OleWriter {
         // MiniFAT sectors are contiguous, so we can use a linear offset from the first sector.
         let minifat_base = self.sector_offset(self.first_minifat_sector);
         for i in 1..self.names.len() {
-            if !self.is_mini[i] { continue; }
+            if !self.is_mini[i] {
+                continue;
+            }
             let data_len = self.data[i].len() as u32;
-            if data_len == 0 { continue; }
+            if data_len == 0 {
+                continue;
+            }
             let num_ms = data_len.div_ceil(MINI_SECTOR_SIZE as u32);
             let start = self.start_mini[i];
             for j in 0..num_ms {
                 let mini_sect = start + j;
-                let value = if j + 1 == num_ms { ENDOFCHAIN } else { mini_sect + 1 };
+                let value = if j + 1 == num_ms {
+                    ENDOFCHAIN
+                } else {
+                    mini_sect + 1
+                };
                 let off = minifat_base + (mini_sect as usize) * 4;
                 file[off..off + 4].copy_from_slice(&value.to_le_bytes());
             }
@@ -531,6 +583,7 @@ impl OleWriter {
     /// The BST is built so that for any node at position P:
     /// - Left subtree nodes have positions < P (smaller names)
     /// - Right subtree nodes have positions > P (larger names)
+    ///
     /// This satisfies the OLE directory BST property.
     fn build_dir_tree_by_position(sorted_ids: &[usize]) -> DirTree {
         let mut tree = DirTree {
@@ -578,7 +631,7 @@ mod tests {
         u16::from_le_bytes([data[off], data[off + 1]])
     }
     fn read_u32(data: &[u8], off: usize) -> u32 {
-        u32::from_le_bytes([data[off], data[off+1], data[off+2], data[off+3]])
+        u32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
     }
 
     /// Parse the 76-byte OLE header and return key fields
@@ -596,8 +649,11 @@ mod tests {
     }
 
     fn parse_header(data: &[u8]) -> OleHeader {
-        assert_eq!(&data[0..8], &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
-        let major_version = read_u16(data, 26);   // offset 26: major version
+        assert_eq!(
+            &data[0..8],
+            &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+        );
+        let major_version = read_u16(data, 26); // offset 26: major version
         let sector_shift = read_u16(data, 30);
         let mini_sector_shift = read_u16(data, 32);
         let num_dir_sectors = read_u32(data, 40);
@@ -650,7 +706,8 @@ mod tests {
     }
 
     fn parse_dir_entry(data: &[u8], header: &OleHeader, idx: usize) -> DirEntry {
-        let base = HEADER_SIZE + header.first_dir_sector as usize * SECTOR_SIZE + idx * DIR_ENTRY_SIZE;
+        let base =
+            HEADER_SIZE + header.first_dir_sector as usize * SECTOR_SIZE + idx * DIR_ENTRY_SIZE;
         let name_len = read_u16(data, base + 64) as usize; // includes null terminator
         let name_bytes = name_len.saturating_sub(2); // exclude null
         let mut name_utf16 = Vec::new();
@@ -664,10 +721,24 @@ mod tests {
         let child = read_u32(data, base + 76) as i32;
         let start_sector = read_u32(data, base + 116);
         let stream_size = u64::from_le_bytes([
-            data[base+120], data[base+121], data[base+122], data[base+123],
-            data[base+124], data[base+125], data[base+126], data[base+127],
+            data[base + 120],
+            data[base + 121],
+            data[base + 122],
+            data[base + 123],
+            data[base + 124],
+            data[base + 125],
+            data[base + 126],
+            data[base + 127],
         ]);
-        DirEntry { name, obj_type, left, right, child, start_sector, stream_size }
+        DirEntry {
+            name,
+            obj_type,
+            left,
+            right,
+            child,
+            start_sector,
+            stream_size,
+        }
     }
 
     /// Follow a FAT chain starting from `start` and return all sector indices
@@ -677,7 +748,9 @@ mod tests {
         loop {
             chain.push(current);
             let next = read_fat_entry(data, header, current);
-            if next == ENDOFCHAIN || next == FREE_SECT { break; }
+            if next == ENDOFCHAIN || next == FREE_SECT {
+                break;
+            }
             current = next;
         }
         chain
@@ -698,9 +771,12 @@ mod tests {
 
     /// Read mini-stream data for a given mini-sector start and size
     fn read_mini_stream_data(
-        data: &[u8], header: &OleHeader,
-        mini_start: u32, size: usize,
-        root_start: u32, root_size: u64,
+        data: &[u8],
+        header: &OleHeader,
+        mini_start: u32,
+        size: usize,
+        root_start: u32,
+        root_size: u64,
     ) -> Vec<u8> {
         // First, read the root entry's mini-stream container
         let mini_container = read_stream_data(data, header, root_start, root_size as usize);
@@ -713,7 +789,9 @@ mod tests {
             chain.push(current);
             let off = minifat_base + current as usize * 4;
             let next = read_u32(data, off);
-            if next == ENDOFCHAIN || next == FREE_SECT { break; }
+            if next == ENDOFCHAIN || next == FREE_SECT {
+                break;
+            }
             current = next;
         }
 
@@ -765,7 +843,10 @@ mod tests {
         // Root entry should have a child
         let root = parse_dir_entry(&data, &h, 0);
         assert_ne!(root.child, -1, "Root should have child");
-        assert_eq!(root.stream_size, 64, "Mini stream container: 4 bytes padded to 64");
+        assert_eq!(
+            root.stream_size, 64,
+            "Mini stream container: 4 bytes padded to 64"
+        );
 
         // Find the stream entry (index 1)
         let entry = parse_dir_entry(&data, &h, 1);
@@ -776,8 +857,12 @@ mod tests {
         // Read back via mini-stream
         let root_entry = parse_dir_entry(&data, &h, 0);
         let recovered = read_mini_stream_data(
-            &data, &h, entry.start_sector, entry.stream_size as usize,
-            root_entry.start_sector, root_entry.stream_size,
+            &data,
+            &h,
+            entry.start_sector,
+            entry.stream_size as usize,
+            root_entry.start_sector,
+            root_entry.stream_size,
         );
         assert_eq!(recovered, vec![0x41, 0x42, 0x43, 0x44]);
     }
@@ -785,9 +870,18 @@ mod tests {
     #[test]
     fn test_multiple_streams() {
         let streams = vec![
-            OleStream { name: "Alpha".to_string(), data: vec![1, 2, 3] },
-            OleStream { name: "Beta".to_string(), data: vec![4, 5] },
-            OleStream { name: "Gamma".to_string(), data: vec![6] },
+            OleStream {
+                name: "Alpha".to_string(),
+                data: vec![1, 2, 3],
+            },
+            OleStream {
+                name: "Beta".to_string(),
+                data: vec![4, 5],
+            },
+            OleStream {
+                name: "Gamma".to_string(),
+                data: vec![6],
+            },
         ];
         let data = build_ole_file(&streams);
         let h = parse_header(&data);
@@ -797,7 +891,10 @@ mod tests {
         let root = parse_dir_entry(&data, &h, 0);
         assert_ne!(root.child, -1, "Root should have children");
         // Mini stream: 3 padded to 64 + 2 padded to 64 + 1 padded to 64 = 192
-        assert_eq!(root.stream_size, 192, "Mini stream should be 192 bytes (3×64 padded)");
+        assert_eq!(
+            root.stream_size, 192,
+            "Mini stream should be 192 bytes (3×64 padded)"
+        );
 
         // Verify each stream's data
         let root_entry = parse_dir_entry(&data, &h, 0);
@@ -805,14 +902,18 @@ mod tests {
             let entry = parse_dir_entry(&data, &h, i);
             assert_eq!(entry.obj_type, OBJTYPE_STREAM);
             let recovered = read_mini_stream_data(
-                &data, &h, entry.start_sector, entry.stream_size as usize,
-                root_entry.start_sector, root_entry.stream_size,
+                &data,
+                &h,
+                entry.start_sector,
+                entry.stream_size as usize,
+                root_entry.start_sector,
+                root_entry.stream_size,
             );
             match entry.name.as_str() {
                 "Alpha" => assert_eq!(recovered, vec![1, 2, 3]),
-                "Beta"  => assert_eq!(recovered, vec![4, 5]),
+                "Beta" => assert_eq!(recovered, vec![4, 5]),
                 "Gamma" => assert_eq!(recovered, vec![6]),
-                other   => panic!("Unexpected stream: {}", other),
+                other => panic!("Unexpected stream: {}", other),
             }
         }
     }
@@ -842,8 +943,14 @@ mod tests {
         let small_data = vec![0xAA; 100]; // < 4096 → mini stream
         let large_data = vec![0xBB; 5000]; // >= 4096 → regular sectors
         let streams = vec![
-            OleStream { name: "Small".to_string(), data: small_data.clone() },
-            OleStream { name: "Large".to_string(), data: large_data.clone() },
+            OleStream {
+                name: "Small".to_string(),
+                data: small_data.clone(),
+            },
+            OleStream {
+                name: "Large".to_string(),
+                data: large_data.clone(),
+            },
         ];
         let data = build_ole_file(&streams);
         let h = parse_header(&data);
@@ -856,16 +963,19 @@ mod tests {
                 "Small" => {
                     assert_eq!(entry.stream_size, 100);
                     let recovered = read_mini_stream_data(
-                        &data, &h, entry.start_sector, entry.stream_size as usize,
-                        root_entry.start_sector, root_entry.stream_size,
+                        &data,
+                        &h,
+                        entry.start_sector,
+                        entry.stream_size as usize,
+                        root_entry.start_sector,
+                        root_entry.stream_size,
                     );
                     assert_eq!(recovered, small_data);
                 }
                 "Large" => {
                     assert_eq!(entry.stream_size, 5000);
-                    let recovered = read_stream_data(
-                        &data, &h, entry.start_sector, entry.stream_size as usize,
-                    );
+                    let recovered =
+                        read_stream_data(&data, &h, entry.start_sector, entry.stream_size as usize);
                     assert_eq!(recovered, large_data);
                 }
                 other => panic!("Unexpected: {}", other),
@@ -907,7 +1017,10 @@ mod tests {
 
         // The first FAT sector should be marked as FATSECT in the FAT
         let fat_self = read_fat_entry(&data, &h, h.difat_entries[0]);
-        assert_eq!(fat_self, FATSECT, "FAT sector must reference itself as FATSECT");
+        assert_eq!(
+            fat_self, FATSECT,
+            "FAT sector must reference itself as FATSECT"
+        );
     }
 
     #[test]
@@ -916,7 +1029,10 @@ mod tests {
         let h = parse_header(&data);
 
         let dir_fat = read_fat_entry(&data, &h, h.first_dir_sector);
-        assert_eq!(dir_fat, ENDOFCHAIN, "Directory sector chain should end with ENDOFCHAIN");
+        assert_eq!(
+            dir_fat, ENDOFCHAIN,
+            "Directory sector chain should end with ENDOFCHAIN"
+        );
     }
 
     #[test]
@@ -933,12 +1049,17 @@ mod tests {
 
     #[test]
     fn test_file_size_is_sector_aligned() {
-        let data = build_ole_file(&[
-            OleStream { name: "A".to_string(), data: vec![1; 50] },
-        ]);
+        let data = build_ole_file(&[OleStream {
+            name: "A".to_string(),
+            data: vec![1; 50],
+        }]);
         // File = header + sectors, total is always a multiple of sector size
         assert!(data.len() >= HEADER_SIZE);
-        assert_eq!(data.len() % SECTOR_SIZE, 0, "File size must be a multiple of sector size");
+        assert_eq!(
+            data.len() % SECTOR_SIZE,
+            0,
+            "File size must be a multiple of sector size"
+        );
     }
 
     #[test]
@@ -988,8 +1109,14 @@ mod tests {
 
         // Verify header
         assert_eq!(h.major_version, 3);
-        assert!(h.num_fat_sectors > DIFAT_IN_HEADER as u32, "Should need >109 FAT sectors");
-        assert!(h.num_fat_sectors >= 128, "8MB needs at least 128 FAT sectors");
+        assert!(
+            h.num_fat_sectors > DIFAT_IN_HEADER as u32,
+            "Should need >109 FAT sectors"
+        );
+        assert!(
+            h.num_fat_sectors >= 128,
+            "8MB needs at least 128 FAT sectors"
+        );
 
         // Verify DIFAT is present
         let difat_count = read_u32(&data, 68); // DIFAT count at offset 68
@@ -1021,7 +1148,10 @@ mod tests {
 
         // Verify header
         assert_eq!(h.major_version, 3);
-        assert!(h.num_fat_sectors > DIFAT_IN_HEADER as u32, "50MB needs DIFAT");
+        assert!(
+            h.num_fat_sectors > DIFAT_IN_HEADER as u32,
+            "50MB needs DIFAT"
+        );
 
         // Verify DIFAT
         let difat_count = read_u32(&data, 68);

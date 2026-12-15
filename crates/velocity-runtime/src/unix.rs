@@ -51,7 +51,7 @@ pub fn run() -> Result<()> {
     // ─── Cloud-Fetch Mode Detection ─────────────────────────────────────
     if let Some(ref fetch_config) = manifest.fetch {
         info!("Cloud-fetch mode detected, delegating to fetch installer...");
-        
+
         let install_dir = if let Some(ref dir) = args.dir {
             PathBuf::from(dir)
         } else {
@@ -59,7 +59,7 @@ pub fn run() -> Result<()> {
         };
 
         let current_version = fetch_installer::read_installed_version(&install_dir);
-        
+
         match fetch_installer::run_fetch_install(
             fetch_config,
             &install_dir,
@@ -70,12 +70,15 @@ pub fn run() -> Result<()> {
             Ok(result) => {
                 let _ = fetch_installer::write_installed_version(&install_dir, &result.version);
                 info!("Cloud-fetch install complete: v{}", result.version);
-                
+
                 if !args.silent {
-                    println!("Installation complete: {} v{}", manifest.app.name, result.version);
+                    println!(
+                        "Installation complete: {} v{}",
+                        manifest.app.name, result.version
+                    );
                     println!("Installed to: {}", install_dir.display());
                 }
-                
+
                 if let Some(ref run_exe) = manifest.install.run_after_install {
                     let exe_path = install_dir.join(run_exe);
                     if exe_path.exists() {
@@ -84,7 +87,7 @@ pub fn run() -> Result<()> {
                             .spawn();
                     }
                 }
-                
+
                 return Ok(());
             }
             Err(e) => {

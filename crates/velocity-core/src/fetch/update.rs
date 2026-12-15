@@ -80,7 +80,7 @@ pub fn check_for_update(
 ) -> Result<UpdateInfo> {
     let current_ver = parse_version(current_version)?;
     let latest_ver = parse_version(latest_version)?;
-    
+
     let available = latest_ver > current_ver;
     let priority = if !available {
         UpdatePriority::None
@@ -91,12 +91,12 @@ pub fn check_for_update(
     } else {
         UpdatePriority::Patch
     };
-    
+
     debug!(
         "Update check: current={}, latest={}, available={}, priority={}",
         current_version, latest_version, available, priority
     );
-    
+
     Ok(UpdateInfo {
         available,
         current_version: current_version.to_string(),
@@ -112,8 +112,7 @@ pub fn check_for_update(
 /// Accepts both "1.0.0" and "v1.0.0" formats.
 fn parse_version(version: &str) -> Result<Version> {
     let cleaned = version.strip_prefix('v').unwrap_or(version);
-    Version::parse(cleaned)
-        .with_context(|| format!("Failed to parse version: {}", version))
+    Version::parse(cleaned).with_context(|| format!("Failed to parse version: {}", version))
 }
 
 /// Parse a check interval string into a Duration.
@@ -121,25 +120,31 @@ fn parse_version(version: &str) -> Result<Version> {
 /// Supported formats: "1h", "24h", "1d", "7d", "1w", "never"
 pub fn parse_check_interval(interval: &str) -> Result<Option<std::time::Duration>> {
     let interval = interval.trim().to_lowercase();
-    
+
     match interval.as_str() {
         "never" | "0" => Ok(None),
         s if s.ends_with('h') => {
-            let hours: u64 = s[..s.len()-1].parse()
+            let hours: u64 = s[..s.len() - 1]
+                .parse()
                 .with_context(|| format!("Invalid hours interval: {}", interval))?;
             Ok(Some(std::time::Duration::from_secs(hours * 3600)))
         }
         s if s.ends_with('d') => {
-            let days: u64 = s[..s.len()-1].parse()
+            let days: u64 = s[..s.len() - 1]
+                .parse()
                 .with_context(|| format!("Invalid days interval: {}", interval))?;
             Ok(Some(std::time::Duration::from_secs(days * 86400)))
         }
         s if s.ends_with('w') => {
-            let weeks: u64 = s[..s.len()-1].parse()
+            let weeks: u64 = s[..s.len() - 1]
+                .parse()
                 .with_context(|| format!("Invalid weeks interval: {}", interval))?;
             Ok(Some(std::time::Duration::from_secs(weeks * 604800)))
         }
-        _ => anyhow::bail!("Invalid interval format: {}. Use 'Nh', 'Nd', 'Nw', or 'never'", interval),
+        _ => anyhow::bail!(
+            "Invalid interval format: {}. Use 'Nh', 'Nd', 'Nw', or 'never'",
+            interval
+        ),
     }
 }
 
@@ -180,7 +185,13 @@ mod tests {
 
     #[test]
     fn test_check_for_update_major() {
-        let info = check_for_update("1.0.0", "2.0.0", "https://example.com/dl", Some("Major release")).unwrap();
+        let info = check_for_update(
+            "1.0.0",
+            "2.0.0",
+            "https://example.com/dl",
+            Some("Major release"),
+        )
+        .unwrap();
         assert!(info.available);
         assert_eq!(info.priority, UpdatePriority::Major);
         assert_eq!(info.current_version, "1.0.0");

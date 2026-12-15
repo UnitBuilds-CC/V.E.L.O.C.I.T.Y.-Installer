@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 use velocity_core::fetch::{
-    DownloadManager, detect_installer_type, execute_silent_installer, InstallerType,
+    detect_installer_type, execute_silent_installer, DownloadManager, InstallerType,
 };
 
 fn test_install_dir() -> PathBuf {
@@ -28,20 +28,31 @@ fn test_real_npp_silent_install() {
     let dm = DownloadManager::new().expect("Failed to create download manager");
     let url = "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.6.9/npp.8.6.9.Installer.x64.exe";
 
-    let downloaded_path = dm.download(url, &install_dir, Some("npp_installer.exe"), None, None)
+    let downloaded_path = dm
+        .download(url, &install_dir, Some("npp_installer.exe"), None, None)
         .expect("Failed to download Notepad++ installer");
 
     println!("Downloaded to: {}", downloaded_path.display());
-    let file_size = std::fs::metadata(&downloaded_path).map(|m| m.len()).unwrap_or(0);
-    println!("File size: {} bytes ({:.1} MB)", file_size, file_size as f64 / 1024.0 / 1024.0);
+    let file_size = std::fs::metadata(&downloaded_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    println!(
+        "File size: {} bytes ({:.1} MB)",
+        file_size,
+        file_size as f64 / 1024.0 / 1024.0
+    );
     assert!(file_size > 100_000, "Downloaded file should be > 100KB");
 
     // Step 2: Detect installer type
     println!("\n--- Step 2: Detecting installer type ---");
     let detected = detect_installer_type(&downloaded_path);
     println!("Detected: {}", detected);
-    assert_eq!(detected, InstallerType::Nsis,
-        "Notepad++ should be detected as NSIS, got: {}", detected);
+    assert_eq!(
+        detected,
+        InstallerType::Nsis,
+        "Notepad++ should be detected as NSIS, got: {}",
+        detected
+    );
 
     // Step 3: Execute silent install (per-user, no admin needed)
     println!("\n--- Step 3: Executing silent install ---");
@@ -60,8 +71,11 @@ fn test_real_npp_silent_install() {
             println!("Success: {}", install_result.success);
             println!("Installer type: {}", install_result.installer_type);
 
-            assert!(install_result.success,
-                "Notepad++ install should succeed (exit code: {})", install_result.exit_code);
+            assert!(
+                install_result.success,
+                "Notepad++ install should succeed (exit code: {})",
+                install_result.exit_code
+            );
 
             // Step 4: Verify installation
             println!("\n--- Step 4: Verifying installation ---");
@@ -83,8 +97,11 @@ fn test_real_npp_silent_install() {
                 }
             }
 
-            assert!(npp_exe.exists(),
-                "notepad++.exe should exist in {}", install_dir.display());
+            assert!(
+                npp_exe.exists(),
+                "notepad++.exe should exist in {}",
+                install_dir.display()
+            );
 
             let npp_size = std::fs::metadata(&npp_exe).unwrap().len();
             println!("\n✓ notepad++.exe found ({} bytes)", npp_size);
@@ -113,7 +130,10 @@ fn test_real_npp_silent_install() {
         }
         Err(e) => {
             let err_chain = format!("{:#}", e);
-            if err_chain.contains("elevation") || err_chain.contains("740") || err_chain.contains("access") {
+            if err_chain.contains("elevation")
+                || err_chain.contains("740")
+                || err_chain.contains("access")
+            {
                 println!("\n⚠ SKIPPED: Requires admin elevation.");
                 println!("Error: {}", err_chain);
                 // Clean up

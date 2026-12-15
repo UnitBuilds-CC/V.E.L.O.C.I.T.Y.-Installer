@@ -49,7 +49,9 @@ pub fn detect_archive_format(path: &Path) -> Option<ArchiveFormat> {
 /// contains `..` as a path component. This prevents zip-slip attacks
 /// without needing to canonicalize non-existent paths.
 fn is_path_traversal(entry_name: &str) -> bool {
-    entry_name.split(['/', '\\']).any(|component| component == "..")
+    entry_name
+        .split(['/', '\\'])
+        .any(|component| component == "..")
 }
 
 /// Extract an archive to the target directory.
@@ -59,7 +61,12 @@ pub fn extract_archive(archive_path: &Path, dest_dir: &Path) -> Result<u64> {
     let format = detect_archive_format(archive_path)
         .with_context(|| format!("Unsupported archive format: {}", archive_path.display()))?;
 
-    info!("Extracting {} ({:?}) to {}", archive_path.display(), format, dest_dir.display());
+    info!(
+        "Extracting {} ({:?}) to {}",
+        archive_path.display(),
+        format,
+        dest_dir.display()
+    );
     std::fs::create_dir_all(dest_dir)
         .with_context(|| format!("Failed to create destination: {}", dest_dir.display()))?;
 
@@ -106,7 +113,8 @@ fn extract_zip(archive_path: &Path, dest_dir: &Path) -> Result<u64> {
     let mut count: u64 = 0;
 
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)
+        let mut entry = archive
+            .by_index(i)
             .with_context(|| format!("Failed to read ZIP entry {}", i))?;
 
         let entry_name = entry.name().to_string();
@@ -138,7 +146,8 @@ fn extract_zip(archive_path: &Path, dest_dir: &Path) -> Result<u64> {
             {
                 use std::os::unix::fs::PermissionsExt;
                 if let Some(mode) = entry.unix_mode() {
-                    std::fs::set_permissions(&entry_path, std::fs::Permissions::from_mode(mode)).ok();
+                    std::fs::set_permissions(&entry_path, std::fs::Permissions::from_mode(mode))
+                        .ok();
                 }
             }
 
@@ -168,7 +177,8 @@ fn extract_tar_from_reader<R: Read>(reader: R, dest_dir: &Path) -> Result<u64> {
         }
 
         let full_path = dest_dir.join(&entry_path_buf);
-        entry.unpack(&full_path)
+        entry
+            .unpack(&full_path)
             .with_context(|| format!("Failed to extract: {}", entry_name))?;
         debug!("TAR: {}", entry_name);
         count += 1;
@@ -196,18 +206,48 @@ mod tests {
 
     #[test]
     fn test_detect_archive_format() {
-        assert_eq!(detect_archive_format(Path::new("app.zip")), Some(ArchiveFormat::Zip));
-        assert_eq!(detect_archive_format(Path::new("app.tar")), Some(ArchiveFormat::Tar));
-        assert_eq!(detect_archive_format(Path::new("app.tar.gz")), Some(ArchiveFormat::TarGz));
-        assert_eq!(detect_archive_format(Path::new("app.tgz")), Some(ArchiveFormat::TarGz));
-        assert_eq!(detect_archive_format(Path::new("app.tar.xz")), Some(ArchiveFormat::TarXz));
-        assert_eq!(detect_archive_format(Path::new("app.txz")), Some(ArchiveFormat::TarXz));
-        assert_eq!(detect_archive_format(Path::new("app.tar.bz2")), Some(ArchiveFormat::TarBz2));
-        assert_eq!(detect_archive_format(Path::new("app.tbz2")), Some(ArchiveFormat::TarBz2));
+        assert_eq!(
+            detect_archive_format(Path::new("app.zip")),
+            Some(ArchiveFormat::Zip)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.tar")),
+            Some(ArchiveFormat::Tar)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.tar.gz")),
+            Some(ArchiveFormat::TarGz)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.tgz")),
+            Some(ArchiveFormat::TarGz)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.tar.xz")),
+            Some(ArchiveFormat::TarXz)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.txz")),
+            Some(ArchiveFormat::TarXz)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.tar.bz2")),
+            Some(ArchiveFormat::TarBz2)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("app.tbz2")),
+            Some(ArchiveFormat::TarBz2)
+        );
         assert_eq!(detect_archive_format(Path::new("app.exe")), None);
         assert_eq!(detect_archive_format(Path::new("app.msi")), None);
-        assert_eq!(detect_archive_format(Path::new("APP.ZIP")), Some(ArchiveFormat::Zip));
-        assert_eq!(detect_archive_format(Path::new("APP.TAR.XZ")), Some(ArchiveFormat::TarXz));
+        assert_eq!(
+            detect_archive_format(Path::new("APP.ZIP")),
+            Some(ArchiveFormat::Zip)
+        );
+        assert_eq!(
+            detect_archive_format(Path::new("APP.TAR.XZ")),
+            Some(ArchiveFormat::TarXz)
+        );
     }
 
     #[test]

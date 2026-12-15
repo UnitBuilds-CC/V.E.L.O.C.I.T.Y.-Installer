@@ -13,7 +13,12 @@ fn main() {
         eprintln!("\nTable: {} ({} rows)", table.name(), table.rows().count());
         // Print column info
         for col in table.columns() {
-            eprintln!("  Col: {} (type={:?}, pk={})", col.name(), col.type_ref(), col.is_primary_key());
+            eprintln!(
+                "  Col: {} (type={:?}, pk={})",
+                col.name(),
+                col.type_ref(),
+                col.is_primary_key()
+            );
         }
         // Print rows (limit to first 5)
         for (i, row) in table.rows().enumerate().take(5) {

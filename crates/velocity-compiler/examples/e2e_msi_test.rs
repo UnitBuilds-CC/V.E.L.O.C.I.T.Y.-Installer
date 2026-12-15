@@ -10,14 +10,20 @@ fn main() {
     // Point to the sample-app example
     let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let project_dir = manifest_dir
-        .parent().unwrap()  // crates/
-        .parent().unwrap()  // workspace root
+        .parent()
+        .unwrap() // crates/
+        .parent()
+        .unwrap() // workspace root
         .join("examples")
         .join("sample-app");
 
     println!("Manifest dir: {}", manifest_dir.display());
     println!("Project dir: {}", project_dir.display());
-    assert!(project_dir.exists(), "Sample app dir must exist: {}", project_dir.display());
+    assert!(
+        project_dir.exists(),
+        "Sample app dir must exist: {}",
+        project_dir.display()
+    );
 
     // Parse the sample manifest
     let toml_path = project_dir.join("velocity.toml");

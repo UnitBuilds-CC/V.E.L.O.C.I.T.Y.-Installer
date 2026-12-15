@@ -4,20 +4,20 @@
 //! file writer and custom MSI table serialization.  No external dependencies
 //! for the OLE layer — the entire compound file is built from scratch.
 
+pub mod cabinet;
 mod error;
 pub mod ole;
 mod string_pool;
 mod summary;
 mod table;
 pub mod validate;
-pub mod cabinet;
 
+pub use cabinet::{build_cabinet, CabinetFile};
 pub use error::{MsiError, Result};
 pub use string_pool::StringPool;
 pub use summary::SummaryInfo;
 pub use table::{Column, ColumnType, Table, Value};
-pub use validate::{validate_ole, validate_msi_semantics, MsiSemanticReport, MsiValidationInfo};
-pub use cabinet::{CabinetFile, build_cabinet};
+pub use validate::{validate_msi_semantics, validate_ole, MsiSemanticReport, MsiValidationInfo};
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -96,9 +96,12 @@ impl MsiBuilder {
         let d = ((ts >> 16) as u16).wrapping_add(ns as u16);
         format!(
             "{{{:08X}-{:04X}-{:04X}-{:04X}-{:04X}{:08X}}}",
-            a, b >> 16, (b & 0xFFFF) | 0x4000, // version 4
+            a,
+            b >> 16,
+            (b & 0xFFFF) | 0x4000, // version 4
             (c & 0x3FFF) | 0x8000, // variant 1
-            d, ts as u32
+            d,
+            ts as u32
         )
     }
 
@@ -212,8 +215,13 @@ impl MsiBuilder {
                             Value::Str(table_name.clone()),
                             Value::Str(col.name.clone()),
                             Value::Str(nullable.to_string()),
-                            Value::Null, Value::Null, Value::Null, Value::Null,
-                            category_val.unwrap_or(Value::Null), Value::Null, Value::Null,
+                            Value::Null,
+                            Value::Null,
+                            Value::Null,
+                            Value::Null,
+                            category_val.unwrap_or(Value::Null),
+                            Value::Null,
+                            Value::Null,
                         ])?;
                     }
                 }
@@ -319,16 +327,36 @@ impl MsiBuilder {
         let mut validation_table = Table::new(
             "_Validation",
             vec![
-                Column::build("Table").string(32).primary_key().category("Identifier").build(),
-                Column::build("Column").string(32).primary_key().category("Identifier").build(),
+                Column::build("Table")
+                    .string(32)
+                    .primary_key()
+                    .category("Identifier")
+                    .build(),
+                Column::build("Column")
+                    .string(32)
+                    .primary_key()
+                    .category("Identifier")
+                    .build(),
                 Column::build("Nullable").string(4).build(),
                 Column::build("MinValue").int32().nullable().build(),
                 Column::build("MaxValue").int32().nullable().build(),
-                Column::build("KeyTable").string(255).nullable().category("Identifier").build(),
+                Column::build("KeyTable")
+                    .string(255)
+                    .nullable()
+                    .category("Identifier")
+                    .build(),
                 Column::build("KeyColumn").int16().nullable().build(),
                 Column::build("Category").string(32).nullable().build(),
-                Column::build("Set").string(255).nullable().category("Text").build(),
-                Column::build("Description").string(255).nullable().category("Text").build(),
+                Column::build("Set")
+                    .string(255)
+                    .nullable()
+                    .category("Text")
+                    .build(),
+                Column::build("Description")
+                    .string(255)
+                    .nullable()
+                    .category("Text")
+                    .build(),
             ],
             self.long_string_refs,
         );
@@ -362,77 +390,130 @@ impl MsiBuilder {
             Value::Str("_Validation".to_string()),
             Value::Str("Table".to_string()),
             Value::Str("N".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Str("Identifier".to_string()), Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str("Identifier".to_string()),
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.Column: id_string(32) → category=Identifier
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("Column".to_string()),
             Value::Str("N".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Str("Identifier".to_string()), Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str("Identifier".to_string()),
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.Nullable: enum_values(["Y","N"]) → Set="Y;N"
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("Nullable".to_string()),
             Value::Str("N".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Null, Value::Str("Y;N".to_string()), Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str("Y;N".to_string()),
+            Value::Null,
         ])?;
         // _Validation.MinValue: nullable int32
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("MinValue".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.MaxValue: nullable int32
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("MaxValue".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.KeyTable: id_string(255) → category=Identifier
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("KeyTable".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Str("Identifier".to_string()), Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str("Identifier".to_string()),
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.KeyColumn: nullable int16
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("KeyColumn".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.Category: enum_values(all_categories) → Set=long list
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("Category".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Null, Value::Str(all_categories.to_string()), Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str(all_categories.to_string()),
+            Value::Null,
         ])?;
         // _Validation.Set: text_string(255) → category=Text
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("Set".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Str("Text".to_string()), Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str("Text".to_string()),
+            Value::Null,
+            Value::Null,
         ])?;
         // _Validation.Description: text_string(255) → category=Text
         validation_table.add_row(vec![
             Value::Str("_Validation".to_string()),
             Value::Str("Description".to_string()),
             Value::Str("Y".to_string()),
-            Value::Null, Value::Null, Value::Null, Value::Null,
-            Value::Str("Text".to_string()), Value::Null, Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Str("Text".to_string()),
+            Value::Null,
+            Value::Null,
         ])?;
 
         system_tables.insert("_Validation".to_string(), validation_table);

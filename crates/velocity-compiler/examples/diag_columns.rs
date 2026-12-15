@@ -8,7 +8,10 @@ fn main() {
 
     // Check if test MSI exists
     if !std::path::Path::new(test_path).exists() {
-        eprintln!("Test MSI not found at {}. Run test_replicate_exact first.", test_path);
+        eprintln!(
+            "Test MSI not found at {}. Run test_replicate_exact first.",
+            test_path
+        );
         // Build a simple test MSI using velocity-msi directly
         eprintln!("Building test MSI via velocity-msi...");
         build_test_msi();
@@ -42,15 +45,40 @@ fn build_test_msi() {
     builder.set_author("Test");
     builder.set_template("x64", 1033);
 
-    builder.create_table("Property", vec![
-        velocity_msi::Column::build("Property").string(72).primary_key().build(),
-        velocity_msi::Column::build("Value").string(255).nullable().build(),
-    ]).unwrap();
-    builder.insert_rows("Property", vec![
-        vec![velocity_msi::Value::from("ProductName"), velocity_msi::Value::from("Test")],
-        vec![velocity_msi::Value::from("ProductVersion"), velocity_msi::Value::from("1.0")],
-        vec![velocity_msi::Value::from("Manufacturer"), velocity_msi::Value::from("Test")],
-    ]).unwrap();
+    builder
+        .create_table(
+            "Property",
+            vec![
+                velocity_msi::Column::build("Property")
+                    .string(72)
+                    .primary_key()
+                    .build(),
+                velocity_msi::Column::build("Value")
+                    .string(255)
+                    .nullable()
+                    .build(),
+            ],
+        )
+        .unwrap();
+    builder
+        .insert_rows(
+            "Property",
+            vec![
+                vec![
+                    velocity_msi::Value::from("ProductName"),
+                    velocity_msi::Value::from("Test"),
+                ],
+                vec![
+                    velocity_msi::Value::from("ProductVersion"),
+                    velocity_msi::Value::from("1.0"),
+                ],
+                vec![
+                    velocity_msi::Value::from("Manufacturer"),
+                    velocity_msi::Value::from("Test"),
+                ],
+            ],
+        )
+        .unwrap();
 
     let data = builder.build().unwrap();
     std::fs::write(r"C:\Users\visse\OneDrive\Documentos\V.E.L.O.C.I.T.Y.-Installer-master\replicate_compiler.msi", &data).unwrap();
@@ -62,7 +90,8 @@ fn get_stream(msi_data: &[u8], table_name: &str) -> Vec<u8> {
     let mut comp = cfb::CompoundFile::open(cursor).unwrap();
     let target = velocity_msi::encode_stream_name(table_name, true);
 
-    let stream_info: Vec<_> = comp.walk()
+    let stream_info: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -84,7 +113,8 @@ fn decode_string_pool(msi_data: &[u8]) -> Vec<String> {
     let pool_target = velocity_msi::encode_stream_name("_StringPool", true);
     let data_target = velocity_msi::encode_stream_name("_StringData", true);
 
-    let stream_info: Vec<_> = comp.walk()
+    let stream_info: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -95,8 +125,12 @@ fn decode_string_pool(msi_data: &[u8]) -> Vec<String> {
         let mut s = comp.open_stream(path).unwrap();
         let mut buf = Vec::new();
         s.read_to_end(&mut buf).unwrap();
-        if name == &pool_target { pool_data = Some(buf); }
-        if name == &data_target { string_data = Some(buf); }
+        if name == &pool_target {
+            pool_data = Some(buf);
+        }
+        if name == &data_target {
+            string_data = Some(buf);
+        }
     }
 
     let pool_data = pool_data.unwrap();
@@ -105,7 +139,7 @@ fn decode_string_pool(msi_data: &[u8]) -> Vec<String> {
     let mut offset = 4; // skip header
     let mut entries = Vec::new();
     while offset + 4 <= pool_data.len() {
-        let len = u16::from_le_bytes([pool_data[offset], pool_data[offset+1]]);
+        let len = u16::from_le_bytes([pool_data[offset], pool_data[offset + 1]]);
         entries.push(len as usize);
         offset += 4;
     }
@@ -113,8 +147,10 @@ fn decode_string_pool(msi_data: &[u8]) -> Vec<String> {
     let mut strings = vec![String::new()]; // ID 0
     let mut data_off = 0;
     for len in &entries {
-        if data_off + len > string_data.len() { break; }
-        let s = String::from_utf8_lossy(&string_data[data_off..data_off+*len]).to_string();
+        if data_off + len > string_data.len() {
+            break;
+        }
+        let s = String::from_utf8_lossy(&string_data[data_off..data_off + *len]).to_string();
         strings.push(s);
         data_off += len;
     }
@@ -140,26 +176,26 @@ fn decode_columns(data: &[u8], pool: &[String]) {
     // Col 1: Table (string refs)
     let mut table_ids: Vec<u16> = Vec::new();
     for _ in 0..row_count {
-        table_ids.push(u16::from_le_bytes([data[off], data[off+1]]));
+        table_ids.push(u16::from_le_bytes([data[off], data[off + 1]]));
         off += 2;
     }
     // Col 2: Number (int16, XOR encoded)
     let mut numbers: Vec<i32> = Vec::new();
     for _ in 0..row_count {
-        let raw = u16::from_le_bytes([data[off], data[off+1]]);
+        let raw = u16::from_le_bytes([data[off], data[off + 1]]);
         numbers.push((raw ^ 0x8000) as i16 as i32);
         off += 2;
     }
     // Col 3: Name (string refs)
     let mut name_ids: Vec<u16> = Vec::new();
     for _ in 0..row_count {
-        name_ids.push(u16::from_le_bytes([data[off], data[off+1]]));
+        name_ids.push(u16::from_le_bytes([data[off], data[off + 1]]));
         off += 2;
     }
     // Col 4: Type (int32, XOR encoded)
     let mut types: Vec<i32> = Vec::new();
     for _ in 0..row_count {
-        let raw = i32::from_le_bytes([data[off], data[off+1], data[off+2], data[off+3]]);
+        let raw = i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]);
         types.push(raw ^ -0x80000000i32);
         off += 4;
     }
@@ -167,12 +203,23 @@ fn decode_columns(data: &[u8], pool: &[String]) {
     // Print rows grouped by table
     let mut current_table = String::new();
     for i in 0..row_count {
-        let tname = if (table_ids[i] as usize) < pool.len() { &pool[table_ids[i] as usize] } else { "?" };
-        let cname = if (name_ids[i] as usize) < pool.len() { &pool[name_ids[i] as usize] } else { "?" };
+        let tname = if (table_ids[i] as usize) < pool.len() {
+            &pool[table_ids[i] as usize]
+        } else {
+            "?"
+        };
+        let cname = if (name_ids[i] as usize) < pool.len() {
+            &pool[name_ids[i] as usize]
+        } else {
+            "?"
+        };
         if tname != &current_table {
             current_table = tname.clone();
             eprintln!("\n  Table: {}", tname);
         }
-        eprintln!("    Col {}: {} bitfield=0x{:04X}", numbers[i], cname, types[i] as u32);
+        eprintln!(
+            "    Col {}: {} bitfield=0x{:04X}",
+            numbers[i], cname, types[i] as u32
+        );
     }
 }

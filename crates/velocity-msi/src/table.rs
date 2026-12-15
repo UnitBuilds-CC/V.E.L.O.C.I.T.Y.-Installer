@@ -289,11 +289,13 @@ impl Table {
 
         // Sort rows by primary key using bubble sort
         let cols = &self.columns;
-        let pk_indices: Vec<usize> = cols.iter().enumerate()
+        let pk_indices: Vec<usize> = cols
+            .iter()
+            .enumerate()
             .filter(|(_, col)| col.primary_key && !matches!(col.col_type, ColumnType::Binary))
             .map(|(i, _)| i)
             .collect();
-        
+
         let mut sorted_rows = self.rows.clone();
         let len = sorted_rows.len();
         for i in 0..len {
@@ -472,7 +474,9 @@ mod tests {
             false,
         );
 
-        table.add_row(vec![Value::Int(1), Value::Str("Alice".into())]).unwrap();
+        table
+            .add_row(vec![Value::Int(1), Value::Str("Alice".into())])
+            .unwrap();
         assert_eq!(table.row_count(), 1);
     }
 
@@ -508,8 +512,12 @@ mod tests {
             ],
             false,
         );
-        table.add_row(vec![Value::Int(10), Value::Int(1000)]).unwrap();
-        table.add_row(vec![Value::Int(20), Value::Int(2000)]).unwrap();
+        table
+            .add_row(vec![Value::Int(10), Value::Int(1000)])
+            .unwrap();
+        table
+            .add_row(vec![Value::Int(20), Value::Int(2000)])
+            .unwrap();
 
         let pool = StringPool::new(false);
         let data = table.serialize(&pool).unwrap();
@@ -564,9 +572,7 @@ mod tests {
     fn test_serialize_string_columns() {
         let mut table = Table::new(
             "Test",
-            vec![
-                Column::build("Name").string(72).primary_key().build(),
-            ],
+            vec![Column::build("Name").string(72).primary_key().build()],
             false,
         );
 
@@ -593,9 +599,7 @@ mod tests {
     fn test_serialize_long_string_refs() {
         let mut table = Table::new(
             "Test",
-            vec![
-                Column::build("Name").string(72).build(),
-            ],
+            vec![Column::build("Name").string(72).build()],
             true, // long_string_refs = true
         );
 
@@ -613,12 +617,12 @@ mod tests {
     fn test_serialize_uninterned_string_errors() {
         let mut table = Table::new(
             "Test",
-            vec![
-                Column::build("Name").string(72).build(),
-            ],
+            vec![Column::build("Name").string(72).build()],
             false,
         );
-        table.add_row(vec![Value::Str("NotInterned".into())]).unwrap();
+        table
+            .add_row(vec![Value::Str("NotInterned".into())])
+            .unwrap();
 
         let pool = StringPool::new(false); // Empty pool — string not interned
         let result = table.serialize(&pool);
@@ -648,7 +652,12 @@ mod tests {
         // After sorting by Id: [1, 2, 3] and [10, 20, 30]
         // Values are XOR-encoded: decode with (raw ^ -0x80000000)
         let decode_i32 = |offset: usize| -> i32 {
-            let raw = i32::from_le_bytes([data[offset], data[offset+1], data[offset+2], data[offset+3]]);
+            let raw = i32::from_le_bytes([
+                data[offset],
+                data[offset + 1],
+                data[offset + 2],
+                data[offset + 3],
+            ]);
             raw ^ -0x80000000i32
         };
 

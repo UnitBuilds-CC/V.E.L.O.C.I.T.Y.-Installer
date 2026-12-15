@@ -815,21 +815,16 @@ pub struct FetchFileConfig {
 }
 
 /// Action to perform after downloading a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FetchAction {
     /// Extract archive (ZIP/TAR) or copy to destination (default).
+    #[default]
     Extract,
     /// Execute the downloaded file as a silent installer.
     Execute,
     /// Copy the file to the destination directory without extraction.
     Copy,
-}
-
-impl Default for FetchAction {
-    fn default() -> Self {
-        Self::Extract
-    }
 }
 
 /// A pattern matching release assets to download.

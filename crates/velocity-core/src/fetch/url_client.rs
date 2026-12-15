@@ -3,9 +3,11 @@
 //! Fetches version information from a plain-text version file
 //! and constructs download URLs from a base URL pattern.
 
+use super::{
+    hardened_agent, match_glob, substitute_placeholders, ReleaseAsset, VersionInfo, VersionResolver,
+};
 use anyhow::{Context, Result};
 use tracing::debug;
-use super::{VersionInfo, ReleaseAsset, VersionResolver, match_glob, substitute_placeholders, hardened_agent};
 
 /// URL-based version resolver that fetches version info from a text file.
 ///
@@ -40,7 +42,7 @@ impl UrlClient {
         checksum_url: Option<&str>,
     ) -> Self {
         let client = hardened_agent();
-        
+
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
             version_url: version_url.to_string(),
@@ -52,19 +54,22 @@ impl UrlClient {
 
     /// Fetch the version string from the version URL.
     fn fetch_version_string(&self) -> Result<String> {
-        let response = self.client.get(&self.version_url)
+        let response = self
+            .client
+            .get(&self.version_url)
             .set("User-Agent", "Velocity-Installer/1.0")
             .call()
             .with_context(|| format!("Failed to fetch version from: {}", self.version_url))?;
-        
-        let body = response.into_string()
+
+        let body = response
+            .into_string()
             .context("Failed to read version response")?;
-        
+
         let version = body.trim().to_string();
         if version.is_empty() {
             anyhow::bail!("Version file at {} is empty", self.version_url);
         }
-        
+
         debug!("Fetched version: {} from {}", version, self.version_url);
         Ok(version)
     }
@@ -77,44 +82,46 @@ impl UrlClient {
     /// - SHA256SUMS-style format: `<hash>  <filename>`
     pub fn fetch_checksum(&self, version: &str, app_name: &str, filename: &str) -> Option<String> {
         let checksum_url_template = self.checksum_url.as_ref()?;
-        
+
         let url = substitute_placeholders(checksum_url_template, version, app_name);
-        
+
         debug!("Fetching checksum from: {}", url);
-        
-        let response = self.client.get(&url)
+
+        let response = self
+            .client
+            .get(&url)
             .set("User-Agent", "Velocity-Installer/1.0")
             .call()
             .ok()?;
-        
+
         let body = response.into_string().ok()?;
-        
+
         // Try to find the checksum for the specific file in SHA256SUMS format
         for line in body.lines() {
             let line = line.trim();
             if line.is_empty() {
                 continue;
             }
-            
+
             // SHA256SUMS format: "<hash>  <filename>" or "<hash> *<filename>"
-            let parts: Vec<&str> = line.splitn(2, |c: char| c == ' ' || c == '\t').collect();
+            let parts: Vec<&str> = line.splitn(2, [' ', '\t']).collect();
             if parts.len() == 2 {
                 let hash = parts[0].trim();
                 let listed_file = parts[1].trim_start_matches('*').trim();
-                
+
                 if hash.len() == 64 && listed_file == filename {
                     debug!("Found checksum for {}: {}", filename, hash);
                     return Some(hash.to_lowercase());
                 }
             }
-            
+
             // If the entire body is just a hash (single line, 64 hex chars)
             if body.lines().count() == 1 && body.trim().len() == 64 {
                 debug!("Checksum file contains bare hash: {}", body.trim());
                 return Some(body.trim().to_lowercase());
             }
         }
-        
+
         debug!("No checksum found for {} in {}", filename, url);
         None
     }
@@ -129,7 +136,7 @@ impl UrlClient {
 impl VersionResolver for UrlClient {
     fn get_latest_version(&self) -> Result<VersionInfo> {
         let version = self.fetch_version_string()?;
-        
+
         // Construct asset from base URL + resolved pattern
         let assets = if let Some(name) = self.build_asset_name(&version, "") {
             let url = format!("{}/{}", self.base_url, name);
@@ -176,8 +183,15 @@ impl VersionResolver for UrlClient {
         })
     }
 
-    fn find_asset<'a>(&self, version_info: &'a VersionInfo, pattern: &str) -> Option<&'a ReleaseAsset> {
-        version_info.assets.iter().find(|asset| match_glob(pattern, &asset.name))
+    fn find_asset<'a>(
+        &self,
+        version_info: &'a VersionInfo,
+        pattern: &str,
+    ) -> Option<&'a ReleaseAsset> {
+        version_info
+            .assets
+            .iter()
+            .find(|asset| match_glob(pattern, &asset.name))
     }
 }
 
@@ -194,7 +208,10 @@ mod tests {
             None,
         );
         assert_eq!(client.base_url, "https://releases.example.com/myapp");
-        assert_eq!(client.version_url, "https://releases.example.com/myapp/version.txt");
+        assert_eq!(
+            client.version_url,
+            "https://releases.example.com/myapp/version.txt"
+        );
     }
 
     #[test]
@@ -216,7 +233,7 @@ mod tests {
             Some("myapp-{version}-win-{arch}.zip"),
             None,
         );
-        
+
         // Build asset name with version substitution
         let name = client.build_asset_name("v1.0.0", "myapp").unwrap();
         assert!(name.contains("1.0.0"));
@@ -233,7 +250,7 @@ mod tests {
             Some("myapp-{version}-win-{arch}.zip"),
             None,
         );
-        
+
         let name = client.build_asset_name("v2.1.0", "myapp").unwrap();
         assert!(name.contains("2.1.0"));
         assert!(!name.contains("{version}"));
@@ -249,7 +266,7 @@ mod tests {
             Some("myapp-{version}-win-x64.zip"),
             None,
         );
-        
+
         let info = client.get_version_by_tag("v1.0.0").unwrap();
         assert_eq!(info.version, "v1.0.0");
         assert_eq!(info.assets.len(), 1);
@@ -266,7 +283,7 @@ mod tests {
             None,
             None,
         );
-        
+
         assert!(client.build_asset_name("1.0.0", "app").is_none());
     }
 }

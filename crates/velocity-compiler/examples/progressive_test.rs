@@ -23,7 +23,10 @@ fn main() {
                 continue;
             }
         };
-        let path = format!(r"C:\Users\visse\OneDrive\Documentos\V.E.L.O.C.I.T.Y.-Installer-master\prog_{}.msi", name);
+        let path = format!(
+            r"C:\Users\visse\OneDrive\Documentos\V.E.L.O.C.I.T.Y.-Installer-master\prog_{}.msi",
+            name
+        );
         std::fs::write(&path, &data).unwrap();
 
         let abs = std::fs::canonicalize(&path).unwrap();
@@ -40,7 +43,13 @@ fn main() {
             1708 => "INSTALL FAILED",
             _ => "OTHER",
         };
-        eprintln!("{:20}: exit={:5} ({:15})  {:6} bytes", name, code, status, data.len());
+        eprintln!(
+            "{:20}: exit={:5} ({:15})  {:6} bytes",
+            name,
+            code,
+            status,
+            data.len()
+        );
     }
 }
 
@@ -53,133 +62,239 @@ fn new_builder() -> MsiBuilder {
 }
 
 fn add_prop(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("Property", vec![
-        Column::build("Property").string(72).primary_key().build(),
-        Column::build("Value").string(255).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("Property", vec![
-        vec![Value::from("ProductName"), Value::from("Test")],
-        vec![Value::from("ProductVersion"), Value::from("1.0")],
-        vec![Value::from("Manufacturer"), Value::from("Test")],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "Property",
+        vec![
+            Column::build("Property").string(72).primary_key().build(),
+            Column::build("Value").string(255).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "Property",
+        vec![
+            vec![Value::from("ProductName"), Value::from("Test")],
+            vec![Value::from("ProductVersion"), Value::from("1.0")],
+            vec![Value::from("Manufacturer"), Value::from("Test")],
+        ],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_dir(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("Directory", vec![
-        Column::build("Directory").string(72).primary_key().build(),
-        Column::build("Directory_Parent").string(72).nullable().build(),
-        Column::build("DefaultDir").string(255).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("Directory", vec![
-        vec![Value::from("TARGETDIR"), Value::Null, Value::from("SourceDir")],
-        vec![Value::from("ProgramFiles64Folder"), Value::from("TARGETDIR"), Value::from("PFiles")],
-        vec![Value::from("INSTALLDIR"), Value::from("ProgramFiles64Folder"), Value::from("TestApp:TestApp")],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "Directory",
+        vec![
+            Column::build("Directory").string(72).primary_key().build(),
+            Column::build("Directory_Parent")
+                .string(72)
+                .nullable()
+                .build(),
+            Column::build("DefaultDir").string(255).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "Directory",
+        vec![
+            vec![
+                Value::from("TARGETDIR"),
+                Value::Null,
+                Value::from("SourceDir"),
+            ],
+            vec![
+                Value::from("ProgramFiles64Folder"),
+                Value::from("TARGETDIR"),
+                Value::from("PFiles"),
+            ],
+            vec![
+                Value::from("INSTALLDIR"),
+                Value::from("ProgramFiles64Folder"),
+                Value::from("TestApp:TestApp"),
+            ],
+        ],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_comp(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("Component", vec![
-        Column::build("Component").string(72).primary_key().build(),
-        Column::build("ComponentId").string(38).nullable().build(),
-        Column::build("Directory_").string(72).nullable().build(),
-        Column::build("Attributes").int16().nullable().build(),
-        Column::build("Condition").string(255).nullable().build(),
-        Column::build("KeyPath").string(72).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("Component", vec![
-        vec![Value::from("comp_0"), Value::from("{12345678-1234-1234-1234-123456789012}"),
-             Value::from("INSTALLDIR"), Value::Int(0), Value::Null, Value::from("file_0")],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "Component",
+        vec![
+            Column::build("Component").string(72).primary_key().build(),
+            Column::build("ComponentId").string(38).nullable().build(),
+            Column::build("Directory_").string(72).nullable().build(),
+            Column::build("Attributes").int16().nullable().build(),
+            Column::build("Condition").string(255).nullable().build(),
+            Column::build("KeyPath").string(72).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "Component",
+        vec![vec![
+            Value::from("comp_0"),
+            Value::from("{12345678-1234-1234-1234-123456789012}"),
+            Value::from("INSTALLDIR"),
+            Value::Int(0),
+            Value::Null,
+            Value::from("file_0"),
+        ]],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_file(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("File", vec![
-        Column::build("File").string(72).primary_key().build(),
-        Column::build("Component_").string(72).build(),
-        Column::build("FileName").string(255).build(),
-        Column::build("FileSize").int32().build(),
-        Column::build("Version").string(72).nullable().build(),
-        Column::build("Language").int16().nullable().build(),
-        Column::build("Attributes").int16().nullable().build(),
-        Column::build("Sequence").int32().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("File", vec![
-        vec![Value::from("file_0"), Value::from("comp_0"), Value::from("test.txt"),
-             Value::Int(100), Value::Null, Value::Null, Value::Int(0), Value::Int(1)],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "File",
+        vec![
+            Column::build("File").string(72).primary_key().build(),
+            Column::build("Component_").string(72).build(),
+            Column::build("FileName").string(255).build(),
+            Column::build("FileSize").int32().build(),
+            Column::build("Version").string(72).nullable().build(),
+            Column::build("Language").int16().nullable().build(),
+            Column::build("Attributes").int16().nullable().build(),
+            Column::build("Sequence").int32().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "File",
+        vec![vec![
+            Value::from("file_0"),
+            Value::from("comp_0"),
+            Value::from("test.txt"),
+            Value::Int(100),
+            Value::Null,
+            Value::Null,
+            Value::Int(0),
+            Value::Int(1),
+        ]],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_media(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("Media", vec![
-        Column::build("DiskId").int16().primary_key().build(),
-        Column::build("LastSequence").int32().build(),
-        Column::build("DiskPrompt").string(255).nullable().build(),
-        Column::build("VolumeLabel").string(32).nullable().build(),
-        Column::build("Cabinet").string(255).nullable().build(),
-        Column::build("Source").string(72).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("Media", vec![
-        vec![Value::Int(1), Value::Int(1), Value::Null, Value::Null,
-             Value::from("#Test.cab"), Value::Null],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "Media",
+        vec![
+            Column::build("DiskId").int16().primary_key().build(),
+            Column::build("LastSequence").int32().build(),
+            Column::build("DiskPrompt").string(255).nullable().build(),
+            Column::build("VolumeLabel").string(32).nullable().build(),
+            Column::build("Cabinet").string(255).nullable().build(),
+            Column::build("Source").string(72).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "Media",
+        vec![vec![
+            Value::Int(1),
+            Value::Int(1),
+            Value::Null,
+            Value::Null,
+            Value::from("#Test.cab"),
+            Value::Null,
+        ]],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_feature(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("Feature", vec![
-        Column::build("Feature").string(38).primary_key().build(),
-        Column::build("Feature_Parent").string(38).nullable().build(),
-        Column::build("Title").string(64).nullable().build(),
-        Column::build("Description").string(255).nullable().build(),
-        Column::build("Display").int16().nullable().build(),
-        Column::build("Level").int16().nullable().build(),
-        Column::build("Directory_").string(72).nullable().build(),
-        Column::build("Attributes").int16().nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("Feature", vec![
-        vec![Value::from("Complete"), Value::Null, Value::from("Test"), Value::from("Test"),
-             Value::Int(1), Value::Int(1), Value::from("INSTALLDIR"), Value::Int(0)],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "Feature",
+        vec![
+            Column::build("Feature").string(38).primary_key().build(),
+            Column::build("Feature_Parent")
+                .string(38)
+                .nullable()
+                .build(),
+            Column::build("Title").string(64).nullable().build(),
+            Column::build("Description").string(255).nullable().build(),
+            Column::build("Display").int16().nullable().build(),
+            Column::build("Level").int16().nullable().build(),
+            Column::build("Directory_").string(72).nullable().build(),
+            Column::build("Attributes").int16().nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "Feature",
+        vec![vec![
+            Value::from("Complete"),
+            Value::Null,
+            Value::from("Test"),
+            Value::from("Test"),
+            Value::Int(1),
+            Value::Int(1),
+            Value::from("INSTALLDIR"),
+            Value::Int(0),
+        ]],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_fc(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("FeatureComponents", vec![
-        Column::build("Feature_").string(38).primary_key().build(),
-        Column::build("Component_").string(72).primary_key().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("FeatureComponents", vec![
-        vec![Value::from("Complete"), Value::from("comp_0")],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "FeatureComponents",
+        vec![
+            Column::build("Feature_").string(38).primary_key().build(),
+            Column::build("Component_").string(72).primary_key().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "FeatureComponents",
+        vec![vec![Value::from("Complete"), Value::from("comp_0")]],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_ies(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("InstallExecuteSequence", vec![
-        Column::build("Action").string(72).primary_key().build(),
-        Column::build("Condition").string(255).nullable().build(),
-        Column::build("Sequence").int16().nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("InstallExecuteSequence", vec![
-        vec![Value::from("CostInitialize"), Value::Null, Value::Int(120)],
-        vec![Value::from("InstallFinalize"), Value::Null, Value::Int(400)],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "InstallExecuteSequence",
+        vec![
+            Column::build("Action").string(72).primary_key().build(),
+            Column::build("Condition").string(255).nullable().build(),
+            Column::build("Sequence").int16().nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "InstallExecuteSequence",
+        vec![
+            vec![Value::from("CostInitialize"), Value::Null, Value::Int(120)],
+            vec![Value::from("InstallFinalize"), Value::Null, Value::Int(400)],
+        ],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 fn add_ius(b: &mut MsiBuilder) -> Result<(), String> {
-    b.create_table("InstallUISequence", vec![
-        Column::build("Action").string(72).primary_key().build(),
-        Column::build("Condition").string(255).nullable().build(),
-        Column::build("Sequence").int16().nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.insert_rows("InstallUISequence", vec![
-        vec![Value::from("ShowLog"), Value::Null, Value::Int(-1)],
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "InstallUISequence",
+        vec![
+            Column::build("Action").string(72).primary_key().build(),
+            Column::build("Condition").string(255).nullable().build(),
+            Column::build("Sequence").int16().nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.insert_rows(
+        "InstallUISequence",
+        vec![vec![Value::from("ShowLog"), Value::Null, Value::Int(-1)]],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -287,30 +402,49 @@ fn stage_empty_tables() -> Result<Vec<u8>, String> {
     add_ies(&mut b)?;
     add_ius(&mut b)?;
     // Add empty tables (like the compiler does - they get filtered out by build())
-    b.create_table("CustomAction", vec![
-        Column::build("Action").string(72).primary_key().build(),
-        Column::build("Type").int16().nullable().build(),
-        Column::build("Source").string(72).nullable().build(),
-        Column::build("Target").string(255).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.create_table("Registry", vec![
-        Column::build("Registry").string(72).primary_key().build(),
-        Column::build("Root").int16().nullable().build(),
-        Column::build("Key").string(255).nullable().build(),
-        Column::build("Name").string(255).nullable().build(),
-        Column::build("Value").string(255).nullable().build(),
-        Column::build("Component_").string(72).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.create_table("Upgrade", vec![
-        Column::build("UpgradeCode").string(38).primary_key().build(),
-        Column::build("VersionMin").string(20).nullable().build(),
-        Column::build("VersionMax").string(20).nullable().build(),
-        Column::build("Language").string(20).nullable().build(),
-        Column::build("Attributes").int32().nullable().build(),
-    ]).map_err(|e| e.to_string())?;
-    b.create_table("LaunchCondition", vec![
-        Column::build("Condition").string(255).primary_key().build(),
-        Column::build("Description").string(255).nullable().build(),
-    ]).map_err(|e| e.to_string())?;
+    b.create_table(
+        "CustomAction",
+        vec![
+            Column::build("Action").string(72).primary_key().build(),
+            Column::build("Type").int16().nullable().build(),
+            Column::build("Source").string(72).nullable().build(),
+            Column::build("Target").string(255).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.create_table(
+        "Registry",
+        vec![
+            Column::build("Registry").string(72).primary_key().build(),
+            Column::build("Root").int16().nullable().build(),
+            Column::build("Key").string(255).nullable().build(),
+            Column::build("Name").string(255).nullable().build(),
+            Column::build("Value").string(255).nullable().build(),
+            Column::build("Component_").string(72).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.create_table(
+        "Upgrade",
+        vec![
+            Column::build("UpgradeCode")
+                .string(38)
+                .primary_key()
+                .build(),
+            Column::build("VersionMin").string(20).nullable().build(),
+            Column::build("VersionMax").string(20).nullable().build(),
+            Column::build("Language").string(20).nullable().build(),
+            Column::build("Attributes").int32().nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    b.create_table(
+        "LaunchCondition",
+        vec![
+            Column::build("Condition").string(255).primary_key().build(),
+            Column::build("Description").string(255).nullable().build(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
     b.build().map_err(|e| e.to_string())
 }

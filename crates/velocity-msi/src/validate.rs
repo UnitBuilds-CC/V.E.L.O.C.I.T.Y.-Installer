@@ -339,11 +339,7 @@ fn read_mini_stream(
     let mut remaining = size;
     let mut iterations = 0u32;
 
-    while remaining > 0
-        && current != ENDOFCHAIN
-        && current != FREE_SECT
-        && iterations < 100_000
-    {
+    while remaining > 0 && current != ENDOFCHAIN && current != FREE_SECT && iterations < 100_000 {
         let off = current as usize * mini_sector_size;
         let to_read = remaining.min(mini_sector_size);
         if off + to_read <= mini_container.len() {
@@ -478,10 +474,8 @@ pub fn validate_msi_semantics(data: &[u8]) -> Result<MsiSemanticReport> {
         .collect();
 
     // Find string pool streams (they have known encoded names)
-    let pool_name =
-        "\u{4840}\u{3F3F}\u{4577}\u{446C}\u{3E6A}\u{44B2}\u{482F}";
-    let data_name =
-        "\u{4840}\u{3F3F}\u{4577}\u{446C}\u{3B6A}\u{45E4}\u{4824}";
+    let pool_name = "\u{4840}\u{3F3F}\u{4577}\u{446C}\u{3E6A}\u{44B2}\u{482F}";
+    let data_name = "\u{4840}\u{3F3F}\u{4577}\u{446C}\u{3B6A}\u{45E4}\u{4824}";
 
     let pool_entry = stream_map.get(pool_name);
     let data_entry = stream_map.get(data_name);
@@ -501,10 +495,8 @@ pub fn validate_msi_semantics(data: &[u8]) -> Result<MsiSemanticReport> {
     };
 
     // Read string pool data
-    let pool_data =
-        read_stream_by_entry(data, &header, &fat, pool_entry, root_entry);
-    let string_data =
-        read_stream_by_entry(data, &header, &fat, data_entry, root_entry);
+    let pool_data = read_stream_by_entry(data, &header, &fat, pool_entry, root_entry);
+    let string_data = read_stream_by_entry(data, &header, &fat, data_entry, root_entry);
     let string_map = parse_string_pool(&pool_data, &string_data);
     let string_pool_size = string_map.len();
 
@@ -515,8 +507,7 @@ pub fn validate_msi_semantics(data: &[u8]) -> Result<MsiSemanticReport> {
     // Read _Tables stream
     let mut user_tables = Vec::new();
     if let Some(tables_entry) = stream_map.get(&tables_encoded) {
-        let tables_data =
-            read_stream_by_entry(data, &header, &fat, tables_entry, root_entry);
+        let tables_data = read_stream_by_entry(data, &header, &fat, tables_entry, root_entry);
         // _Tables has 1 column: Name (string ref, 2 bytes for short refs)
         // Data is column-major: all values for column 1 (N string IDs)
         let mut idx = 0;
@@ -532,8 +523,7 @@ pub fn validate_msi_semantics(data: &[u8]) -> Result<MsiSemanticReport> {
     // Read _Columns stream
     let mut columns: Vec<(String, i16, String, i32)> = Vec::new();
     if let Some(columns_entry) = stream_map.get(&columns_encoded) {
-        let columns_data =
-            read_stream_by_entry(data, &header, &fat, columns_entry, root_entry);
+        let columns_data = read_stream_by_entry(data, &header, &fat, columns_entry, root_entry);
         // _Columns has 4 columns: Table(string), Number(int16), Name(string), Type(int16)
         // Column-major: [all Table values] [all Number values] [all Name values] [all Type values]
         // We need to figure out the row count first
@@ -555,31 +545,13 @@ pub fn validate_msi_semantics(data: &[u8]) -> Result<MsiSemanticReport> {
                 let type_off = name_off + name_col_size;
 
                 for i in 0..row_count {
-                    let table_id = read_u16(
-                        &columns_data,
-                        table_off + i * 2,
-                    ) as u32;
-                    let col_num = read_u16(
-                        &columns_data,
-                        number_off + i * 2,
-                    ) as i16;
-                    let name_id = read_u16(
-                        &columns_data,
-                        name_off + i * 2,
-                    ) as u32;
-                    let bitfield = read_u16(
-                        &columns_data,
-                        type_off + i * 2,
-                    ) as i32;
+                    let table_id = read_u16(&columns_data, table_off + i * 2) as u32;
+                    let col_num = read_u16(&columns_data, number_off + i * 2) as i16;
+                    let name_id = read_u16(&columns_data, name_off + i * 2) as u32;
+                    let bitfield = read_u16(&columns_data, type_off + i * 2) as i32;
 
-                    let table_name = string_map
-                        .get(&table_id)
-                        .cloned()
-                        .unwrap_or_default();
-                    let col_name = string_map
-                        .get(&name_id)
-                        .cloned()
-                        .unwrap_or_default();
+                    let table_name = string_map.get(&table_id).cloned().unwrap_or_default();
+                    let col_name = string_map.get(&name_id).cloned().unwrap_or_default();
 
                     columns.push((table_name, col_num, col_name, bitfield));
                 }
@@ -601,9 +573,9 @@ pub fn validate_msi_semantics(data: &[u8]) -> Result<MsiSemanticReport> {
     let all_tables_have_streams = table_streams_found.len() == user_tables.len();
 
     // Check column consistency: every column should reference a known table
-    let columns_consistent = columns.iter().all(|(table, _, _, _)| {
-        user_tables.contains(table) || table.starts_with('_')
-    });
+    let columns_consistent = columns
+        .iter()
+        .all(|(table, _, _, _)| user_tables.contains(table) || table.starts_with('_'));
 
     Ok(MsiSemanticReport {
         user_tables,
@@ -743,7 +715,9 @@ mod tests {
         let info = validate_ole(&data).unwrap();
         assert!(info.valid_ole);
         assert!(info.has_summary);
-        assert!(info.stream_names.contains(&"\u{0005}SummaryInformation".to_string()));
+        assert!(info
+            .stream_names
+            .contains(&"\u{0005}SummaryInformation".to_string()));
     }
 
     #[test]

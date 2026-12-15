@@ -34,14 +34,14 @@ const PID_CREATE_TIME: u32 = 12;
 const PID_LAST_SAVE_TIME: u32 = 13;
 const PID_WORD_COUNT: u32 = 15;
 const PID_CREATING_APP: u32 = 18;
+#[allow(dead_code)]
 const PID_LAST_AUTHOR: u32 = 8;
 const PID_SECURITY: u32 = 14;
 const PID_CATEGORY: u32 = 19;
 
 /// FMTID for Summary Information: {F29F85E0-4FF9-1068-AB91-08002B27B3D9}
 /// Mixed-endian UUID encoding (first 3 fields LE, last 2 fields BE).
-const FMTID: [u8; 16] =
-    *b"\xe0\x85\x9f\xf2\xf9\x4f\x68\x10\xab\x91\x08\x00\x2b\x27\xb3\xd9";
+const FMTID: [u8; 16] = *b"\xe0\x85\x9f\xf2\xf9\x4f\x68\x10\xab\x91\x08\x00\x2b\x27\xb3\xd9";
 
 /// Summary Information properties for an MSI package
 #[derive(Debug)]
@@ -81,6 +81,7 @@ struct Prop {
 
 impl Prop {
     /// Total size including padding (always multiple of 4)
+    #[allow(dead_code)]
     fn padded_size(&self) -> u32 {
         self.data.len() as u32
     }
@@ -96,9 +97,8 @@ fn msi_padded_size(prop: &Prop) -> u32 {
             // msi crate formula: ((12 + string.len()) >> 2) << 2
             // string.len() = length_field - 1 (length includes null)
             if prop.data.len() >= 8 {
-                let len_with_null = u32::from_le_bytes([
-                    prop.data[4], prop.data[5], prop.data[6], prop.data[7]
-                ]);
+                let len_with_null =
+                    u32::from_le_bytes([prop.data[4], prop.data[5], prop.data[6], prop.data[7]]);
                 let str_len = len_with_null.saturating_sub(1);
                 ((12 + str_len) >> 2) << 2
             } else {
@@ -217,18 +217,20 @@ impl SummaryInfo {
         }
 
         // Verify properties are in ascending PID order (required by MS-OLEPS spec)
-        debug_assert!(props.windows(2).all(|w| w[0].id < w[1].id),
-            "Properties must be in ascending PID order");
+        debug_assert!(
+            props.windows(2).all(|w| w[0].id < w[1].id),
+            "Properties must be in ascending PID order"
+        );
 
         let num_props = props.len() as u32;
 
         // === Property Set Header (48 bytes for 1 section) ===
         buf.write_all(&0xFFFEu16.to_le_bytes())?; // Byte order mark
         buf.write_all(&0x0000u16.to_le_bytes())?; // Format version (0 per MS-OLEPS spec)
-        // OS version: DWORD with major_ver (u8) + minor_ver (u8) + platform (u16)
-        // Windows 10.0, Win32 platform = 2
+                                                  // OS version: DWORD with major_ver (u8) + minor_ver (u8) + platform (u16)
+                                                  // Windows 10.0, Win32 platform = 2
         buf.write_all(&[10u8])?; // OS major version
-        buf.write_all(&[0u8])?;  // OS minor version
+        buf.write_all(&[0u8])?; // OS minor version
         buf.write_all(&2u16.to_le_bytes())?; // Platform ID (2 = Win32)
         buf.write_all(&[0u8; 16])?; // CLSID (zeros)
         buf.write_all(&1u32.to_le_bytes())?; // Section count = 1
@@ -282,12 +284,16 @@ impl SummaryInfo {
         data.write_all(&str_len_with_null.to_le_bytes())?; // length (4 bytes)
         data.write_all(&encoded)?; // string bytes
         data.push(0); // null terminator
-        // Pad string data (length + string + null) to 4-byte boundary
+                      // Pad string data (length + string + null) to 4-byte boundary
         let str_data_len = 4 + str_len_with_null; // length field + string + null
         let padded_str_data = ((str_data_len + 3) >> 2) << 2;
         let padding = (padded_str_data - str_data_len) as usize;
         data.resize(data.len() + padding, 0);
-        Ok(Prop { id, vtype: VT_LPSTR, data })
+        Ok(Prop {
+            id,
+            vtype: VT_LPSTR,
+            data,
+        })
     }
 
     /// Create a VT_FILETIME property
@@ -298,7 +304,11 @@ impl SummaryInfo {
         let mut data = Vec::with_capacity(12);
         data.write_all(&VT_FILETIME.to_le_bytes()).unwrap(); // type (4 bytes)
         data.write_all(&filetime.to_le_bytes()).unwrap(); // FILETIME (8 bytes)
-        Prop { id, vtype: VT_FILETIME, data }
+        Prop {
+            id,
+            vtype: VT_FILETIME,
+            data,
+        }
     }
 }
 
@@ -316,7 +326,7 @@ mod tests {
         u16::from_le_bytes([data[off], data[off + 1]])
     }
     fn read_u32(data: &[u8], off: usize) -> u32 {
-        u32::from_le_bytes([data[off], data[off+1], data[off+2], data[off+3]])
+        u32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]])
     }
 
     #[test]
@@ -384,7 +394,10 @@ mod tests {
 
         // First property index entry starts at offset 56 (48 header + 8 section header)
         let first_pid = read_u32(&data, 56);
-        assert_eq!(first_pid, PID_CODEPAGE, "First property must be codepage (PID 1)");
+        assert_eq!(
+            first_pid, PID_CODEPAGE,
+            "First property must be codepage (PID 1)"
+        );
     }
 
     #[test]

@@ -3,10 +3,10 @@
 //! Gitea's API is largely compatible with the GitHub API, making this
 //! implementation similar to the GitHub client with adjusted defaults.
 
+use super::{hardened_agent, match_glob, ReleaseAsset, VersionInfo, VersionResolver};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use tracing::warn;
-use super::{VersionInfo, ReleaseAsset, VersionResolver, match_glob, hardened_agent};
 
 /// Gitea API client for fetching release information.
 pub struct GiteaClient {
@@ -49,16 +49,22 @@ impl GiteaClient {
     }
 
     fn make_request(&self, endpoint: &str) -> Result<ureq::Response> {
-        let url = format!("{}/repos/{}/{}{}", self.api_url, self.owner, self.repo, endpoint);
-        
-        let mut req = self.client.get(&url)
+        let url = format!(
+            "{}/repos/{}/{}{}",
+            self.api_url, self.owner, self.repo, endpoint
+        );
+
+        let mut req = self
+            .client
+            .get(&url)
             .set("User-Agent", "Velocity-Installer/1.0");
-        
+
         if let Some(ref token) = self.auth_token {
             req = req.set("Authorization", &format!("token {}", token));
         }
-        
-        let response = req.call()
+
+        let response = req
+            .call()
             .with_context(|| format!("Failed to fetch from Gitea API: {}", url))?;
 
         // Check rate limit headers (Gitea uses same headers as GitHub)
@@ -133,8 +139,15 @@ impl VersionResolver for GiteaClient {
         Ok(release.into())
     }
 
-    fn find_asset<'a>(&self, version_info: &'a VersionInfo, pattern: &str) -> Option<&'a ReleaseAsset> {
-        version_info.assets.iter().find(|asset| match_glob(pattern, &asset.name))
+    fn find_asset<'a>(
+        &self,
+        version_info: &'a VersionInfo,
+        pattern: &str,
+    ) -> Option<&'a ReleaseAsset> {
+        version_info
+            .assets
+            .iter()
+            .find(|asset| match_glob(pattern, &asset.name))
     }
 }
 
@@ -160,13 +173,22 @@ mod tests {
 
     #[test]
     fn test_gitea_client_invalid_repo() {
-        let client = GiteaClient::new("invalid-format", Some("https://gitea.example.com/api/v1"), None);
+        let client = GiteaClient::new(
+            "invalid-format",
+            Some("https://gitea.example.com/api/v1"),
+            None,
+        );
         assert!(client.is_err());
     }
 
     #[test]
     fn test_gitea_client_trailing_slash() {
-        let client = GiteaClient::new("owner/repo", Some("https://gitea.example.com/api/v1/"), None).unwrap();
+        let client = GiteaClient::new(
+            "owner/repo",
+            Some("https://gitea.example.com/api/v1/"),
+            None,
+        )
+        .unwrap();
         assert_eq!(client.api_url, "https://gitea.example.com/api/v1");
     }
 
@@ -202,7 +224,8 @@ mod tests {
 
     #[test]
     fn test_find_asset_gitea() {
-        let client = GiteaClient::new("owner/repo", Some("https://gitea.example.com/api/v1"), None).unwrap();
+        let client =
+            GiteaClient::new("owner/repo", Some("https://gitea.example.com/api/v1"), None).unwrap();
         let version_info = VersionInfo {
             version: "v3.0.0".to_string(),
             name: None,

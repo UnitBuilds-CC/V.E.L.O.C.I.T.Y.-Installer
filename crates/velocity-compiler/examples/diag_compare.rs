@@ -7,13 +7,19 @@ fn main() {
     // Check if both files exist
     let compiler_msi = "test_compiler.msi";
     let test_msi = "replicate_compiler.msi";
-    
+
     if !std::path::Path::new(compiler_msi).exists() {
-        println!("ERROR: {} not found. Run velocity build first.", compiler_msi);
+        println!(
+            "ERROR: {} not found. Run velocity build first.",
+            compiler_msi
+        );
         return;
     }
     if !std::path::Path::new(test_msi).exists() {
-        println!("ERROR: {} not found. Run test_replicate_exact first.", test_msi);
+        println!(
+            "ERROR: {} not found. Run test_replicate_exact first.",
+            test_msi
+        );
         return;
     }
 
@@ -62,7 +68,7 @@ fn main() {
             .unwrap();
         let code = status.code().unwrap_or(-1);
         println!("{}: exit code {}", label, code);
-        
+
         // Check log for key info
         if let Ok(content) = std::fs::read_to_string(&log) {
             for line in content.lines() {
@@ -76,12 +82,12 @@ fn main() {
 
 fn compare_ole_structure(data: &[u8], label: &str) {
     use std::io::Cursor;
-    
+
     let cursor = Cursor::new(data);
     match cfb::CompoundFile::open(cursor) {
         Ok(comp) => {
             println!("{}: Valid OLE, version={:?}", label, comp.version());
-            
+
             // Walk all entries
             let mut stream_count = 0;
             let mut total_stream_size = 0u64;
@@ -99,7 +105,10 @@ fn compare_ole_structure(data: &[u8], label: &str) {
                     }
                 }
             }
-            println!("  Total: {} streams, {} bytes", stream_count, total_stream_size);
+            println!(
+                "  Total: {} streams, {} bytes",
+                stream_count, total_stream_size
+            );
         }
         Err(e) => {
             println!("{}: INVALID OLE: {}", label, e);

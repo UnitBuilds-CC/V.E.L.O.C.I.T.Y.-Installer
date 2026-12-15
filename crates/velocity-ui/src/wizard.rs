@@ -88,7 +88,10 @@ where
 // Windows-specific wizard implementations
 // ===========================================================================
 #[cfg(target_os = "windows")]
-fn run_classic(manifest: &VelocityManifest, payload_data: Option<Vec<u8>>) -> Result<InstallWizardResult> {
+fn run_classic(
+    manifest: &VelocityManifest,
+    payload_data: Option<Vec<u8>>,
+) -> Result<InstallWizardResult> {
     // Classic theme uses the native single-window wizard with simpler styling
     run_native_with_payload_and_style(manifest, payload_data, true)
 }
@@ -224,11 +227,7 @@ impl ProgressTracker {
             self.speed_scaled.store(speed, Ordering::Relaxed);
         }
 
-        let pct = if self.total_items > 0 {
-            ((current * 100) / self.total_items) as u32
-        } else {
-            0
-        };
+        let pct = (current * 100).checked_div(self.total_items).unwrap_or(0) as u32;
 
         let eta_str = self.calculate_eta(current, elapsed_ms);
         self.last_update_ms.store(elapsed_ms, Ordering::Relaxed);
@@ -305,11 +304,7 @@ fn format_duration(ms: u64) -> String {
 
 /// Show installation progress (terminal-based).
 pub fn show_progress(current: usize, total: usize, file_name: &str) {
-    let pct = if total > 0 {
-        (current * 100) / total
-    } else {
-        0
-    };
+    let pct = (current * 100).checked_div(total).unwrap_or(0);
     print!("\r[{}/{}] {}% - {}", current, total, pct, file_name);
     if current == total {
         println!();

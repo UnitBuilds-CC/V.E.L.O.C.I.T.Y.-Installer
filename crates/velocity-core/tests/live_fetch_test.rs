@@ -3,7 +3,7 @@
 //! Tests with BurntSushi/ripgrep which has proper GitHub releases with Windows assets.
 //! Run with: cargo test -p velocity-core --test live_fetch_test -- --ignored --nocapture
 
-use velocity_core::fetch::{self, VersionResolver, GitHubClient};
+use velocity_core::fetch::{self, GitHubClient, VersionResolver};
 
 #[test]
 #[ignore] // Requires network access
@@ -14,7 +14,8 @@ fn test_live_github_ripgrep() {
 
     // Step 2: Fetch the latest release
     println!("Fetching latest ripgrep release...");
-    let version_info = client.get_latest_version()
+    let version_info = client
+        .get_latest_version()
         .expect("Failed to fetch latest version");
 
     println!("Latest version: {}", version_info.version);
@@ -22,13 +23,22 @@ fn test_live_github_ripgrep() {
     println!("Assets count: {}", version_info.assets.len());
     println!();
 
-    assert!(!version_info.version.is_empty(), "Version should not be empty");
-    assert!(!version_info.assets.is_empty(), "Should have release assets");
+    assert!(
+        !version_info.version.is_empty(),
+        "Version should not be empty"
+    );
+    assert!(
+        !version_info.assets.is_empty(),
+        "Should have release assets"
+    );
 
     // Step 3: List all assets
     println!("All release assets:");
     for asset in &version_info.assets {
-        println!("  {} ({} bytes) -> {}", asset.name, asset.size, asset.download_url);
+        println!(
+            "  {} ({} bytes) -> {}",
+            asset.name, asset.size, asset.download_url
+        );
     }
     println!();
 
@@ -38,18 +48,25 @@ fn test_live_github_ripgrep() {
         Some(asset) => {
             println!("Found Windows x64 asset: {}", asset.name);
             println!("  URL: {}", asset.download_url);
-            println!("  Size: {} bytes ({:.1} MB)", asset.size, asset.size as f64 / 1024.0 / 1024.0);
-            assert!(asset.download_url.starts_with("https://github.com/"), "URL should be from GitHub");
+            println!(
+                "  Size: {} bytes ({:.1} MB)",
+                asset.size,
+                asset.size as f64 / 1024.0 / 1024.0
+            );
+            assert!(
+                asset.download_url.starts_with("https://github.com/"),
+                "URL should be from GitHub"
+            );
         }
         None => {
             println!("No *-x86_64-*-windows-*.zip asset found, trying alternatives...");
             // Try broader patterns
             let any_win = client.find_asset(&version_info, "*windows*");
             println!("  *windows* pattern: {:?}", any_win.map(|a| &a.name));
-            
+
             let any_exe = client.find_asset(&version_info, "*.exe");
             println!("  *.exe pattern: {:?}", any_exe.map(|a| &a.name));
-            
+
             let any_zip = client.find_asset(&version_info, "*.zip");
             println!("  *.zip pattern: {:?}", any_zip.map(|a| &a.name));
         }
@@ -58,7 +75,8 @@ fn test_live_github_ripgrep() {
     // Step 5: Verify download URL format
     if let Some(asset) = win64_asset {
         assert!(
-            asset.download_url.contains("github.com") || asset.download_url.contains("githubusercontent.com"),
+            asset.download_url.contains("github.com")
+                || asset.download_url.contains("githubusercontent.com"),
             "Download URL should point to GitHub: {}",
             asset.download_url
         );
@@ -69,11 +87,12 @@ fn test_live_github_ripgrep() {
 #[ignore] // Requires network access
 fn test_live_github_fd_find_replace() {
     // Test with a smaller project: BurntSushi/fd
-    let client = GitHubClient::new("sharkdp/fd", None, None)
-        .expect("Failed to create GitHub client");
+    let client =
+        GitHubClient::new("sharkdp/fd", None, None).expect("Failed to create GitHub client");
 
     println!("Fetching latest fd release...");
-    let version_info = client.get_latest_version()
+    let version_info = client
+        .get_latest_version()
         .expect("Failed to fetch latest version");
 
     println!("Latest version: {}", version_info.version);
@@ -86,13 +105,21 @@ fn test_live_github_fd_find_replace() {
     // Find Windows x64 MSI or ZIP
     let win_asset = client.find_asset(&version_info, "*x86_64*windows*msi*");
     match win_asset {
-        Some(a) => println!("Found Windows MSI: {} ({:.1} MB)", a.name, a.size as f64 / 1024.0 / 1024.0),
+        Some(a) => println!(
+            "Found Windows MSI: {} ({:.1} MB)",
+            a.name,
+            a.size as f64 / 1024.0 / 1024.0
+        ),
         None => println!("No Windows MSI found, trying zip..."),
     }
 
     let win_zip = client.find_asset(&version_info, "*x86_64*windows*zip*");
     match win_zip {
-        Some(a) => println!("Found Windows ZIP: {} ({:.1} MB)", a.name, a.size as f64 / 1024.0 / 1024.0),
+        Some(a) => println!(
+            "Found Windows ZIP: {} ({:.1} MB)",
+            a.name,
+            a.size as f64 / 1024.0 / 1024.0
+        ),
         None => println!("No Windows ZIP found"),
     }
 }
@@ -104,20 +131,14 @@ fn test_live_download_small_file() {
 
     // Download a small file to verify the download pipeline works
     let dm = DownloadManager::new().expect("Failed to create download manager");
-    
+
     let temp_dir = tempfile::tempdir().expect("Failed to create temp dir");
-    
+
     // Use a small test file from GitHub
     let url = "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/Cargo.toml";
-    
+
     println!("Downloading small test file...");
-    let result = dm.download(
-        url,
-        temp_dir.path(),
-        Some("Cargo.toml"),
-        None,
-        None,
-    );
+    let result = dm.download(url, temp_dir.path(), Some("Cargo.toml"), None, None);
 
     match result {
         Ok(path) => {
@@ -125,11 +146,14 @@ fn test_live_download_small_file() {
             let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             println!("File size: {} bytes", size);
             assert!(size > 0, "Downloaded file should not be empty");
-            
+
             // Verify it's valid TOML
             let content = std::fs::read_to_string(&path).unwrap();
             println!("First 200 chars: {}", &content[..200.min(content.len())]);
-            assert!(content.contains("[package]"), "Should be a valid Cargo.toml");
+            assert!(
+                content.contains("[package]"),
+                "Should be a valid Cargo.toml"
+            );
         }
         Err(e) => {
             panic!("Download failed: {}", e);
@@ -142,7 +166,7 @@ fn test_live_download_small_file() {
 fn test_live_full_fetch_flow() {
     // Simulate the full fetch install flow without actually installing
     use velocity_config::{FetchConfig, FetchMode, GitPlatform};
-    
+
     // Create a config for ripgrep
     let config = FetchConfig {
         mode: FetchMode::GitRelease,
@@ -154,18 +178,16 @@ fn test_live_full_fetch_flow() {
         version_url: None,
         checksum_url: None,
         files: velocity_config::FetchFileConfig {
-            download: vec![
-                velocity_config::FetchDownloadPattern {
-                    pattern: "*-x86_64-*-windows-*.zip".to_string(),
-                    dest: ".".to_string(),
-                    required: true,
-                    sha256: None,
-                    action: velocity_config::FetchAction::Extract,
-                    install_args: None,
-                    file_type: None,
-                    installer: None,
-                },
-            ],
+            download: vec![velocity_config::FetchDownloadPattern {
+                pattern: "*-x86_64-*-windows-*.zip".to_string(),
+                dest: ".".to_string(),
+                required: true,
+                sha256: None,
+                action: velocity_config::FetchAction::Extract,
+                install_args: None,
+                file_type: None,
+                installer: None,
+            }],
         },
         update: None,
         bundle: None,
@@ -174,21 +196,21 @@ fn test_live_full_fetch_flow() {
 
     // Step 1: Create resolver from config
     println!("Creating resolver from config...");
-    let resolver = fetch::create_resolver_from_config(&config)
-        .expect("Failed to create resolver");
+    let resolver = fetch::create_resolver_from_config(&config).expect("Failed to create resolver");
 
     // Step 2: Get latest version
     println!("Fetching latest version...");
-    let version_info = resolver.get_latest_version()
+    let version_info = resolver
+        .get_latest_version()
         .expect("Failed to get latest version");
-    
+
     println!("Version: {}", version_info.version);
     println!("Assets: {}", version_info.assets.len());
 
     // Step 3: Find matching asset
     let pattern = config.asset_pattern.as_deref().unwrap();
     println!("Looking for asset matching: {}", pattern);
-    
+
     let asset = resolver.find_asset(&version_info, pattern);
     match asset {
         Some(a) => {
@@ -271,14 +293,17 @@ fn test_live_url_mode_mock() {
                     }
 
                     stream.flush().ok();
-                    if request_count >= 2 {
+                    if request_count >= 1 {
                         break;
                     }
                 }
                 Err(_) => break,
             }
         }
-        println!("Test server handled {} requests, shutting down", request_count);
+        println!(
+            "Test server handled {} requests, shutting down",
+            request_count
+        );
     });
 
     // Create UrlClient pointing at our local server
@@ -322,7 +347,9 @@ fn test_live_url_mode_mock() {
     assert_eq!(found.unwrap().name, "myapp-3.2.1-win-x64.exe");
 
     // Step 4: Verify get_version_by_tag also works
-    let tag_info = client.get_version_by_tag("5.0.0").expect("get_version_by_tag failed");
+    let tag_info = client
+        .get_version_by_tag("5.0.0")
+        .expect("get_version_by_tag failed");
     assert_eq!(tag_info.version, "5.0.0");
     assert_eq!(tag_info.assets.len(), 1);
     assert!(tag_info.assets[0].name.contains("5.0.0"));
@@ -351,6 +378,7 @@ fn test_live_url_mode_checksum() {
 
     let server_handle = thread::spawn(move || {
         let listener = listener;
+        let mut request_count = 0;
         for stream in listener.incoming() {
             match stream {
                 Ok(mut stream) => {
@@ -358,7 +386,8 @@ fn test_live_url_mode_checksum() {
                     let n = stream.read(&mut buf).unwrap_or(0);
                     let request = String::from_utf8_lossy(&buf[..n]).to_string();
 
-                    let (status, body): (&str, String) = if request.starts_with("GET /version.txt") {
+                    let (status, body): (&str, String) = if request.starts_with("GET /version.txt")
+                    {
                         ("200 OK", "1.5.0".to_string())
                     } else if request.starts_with("GET /SHA256SUMS") {
                         ("200 OK", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  myapp-1.5.0-win-x64.exe\nabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890  myapp-1.5.0-linux-x64.tar.gz\n".to_string())
@@ -373,8 +402,11 @@ fn test_live_url_mode_checksum() {
                         body
                     );
                     stream.write_all(response.as_bytes()).ok();
-                    stream.write_all(body.as_bytes()).ok();
                     stream.flush().ok();
+                    request_count += 1;
+                    if request_count >= 2 {
+                        break;
+                    }
                 }
                 Err(_) => break,
             }
@@ -398,7 +430,10 @@ fn test_live_url_mode_checksum() {
 
     // Verify it doesn't match a file not in the sums
     let missing = client.fetch_checksum("1.5.0", "myapp", "myapp-1.5.0-macos-arm64.dmg");
-    assert!(missing.is_none(), "Should not find checksum for missing file");
+    assert!(
+        missing.is_none(),
+        "Should not find checksum for missing file"
+    );
 
     server_handle.join().ok();
     println!("URL-mode checksum test complete!");

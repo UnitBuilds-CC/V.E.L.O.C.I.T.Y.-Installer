@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::io::{Cursor, Read};
 
 use cfb::CompoundFile;
-use velocity_msi::{Column, MsiBuilder, Value};
+use velocity_msi::{encode_stream_name, Column, MsiBuilder, Value};
 
 /// Build a minimal but complete MSI for testing.
 fn build_test_msi() -> Vec<u8> {
@@ -60,10 +60,7 @@ fn build_msi_with_large_stream() -> (Vec<u8>, Vec<u8>) {
     builder
         .insert_rows(
             "Property",
-            vec![vec![
-                Value::from("ProductName"),
-                Value::from("Large Test"),
-            ]],
+            vec![vec![Value::from("ProductName"), Value::from("Large Test")]],
         )
         .unwrap();
 
@@ -83,11 +80,11 @@ fn test_cfb_can_open_generated_msi() {
     let cursor = Cursor::new(&msi_data);
     let comp = CompoundFile::open(cursor).expect("cfb should be able to open our MSI");
 
-    // Verify version
+    // Verify version (MS-CFB V3 is required for Windows Installer packages)
     assert_eq!(
         comp.version(),
-        cfb::Version::V4,
-        "cfb should detect V4 format"
+        cfb::Version::V3,
+        "cfb should detect V3 format"
     );
 }
 
@@ -102,8 +99,7 @@ fn test_cfb_root_entry_has_msi_clsid() {
     assert!(root.is_storage(), "Root entry should be storage");
 
     // MSI CLSID: {000C1084-0000-0000-C000-000000000046}
-    let expected_clsid =
-        uuid::Uuid::parse_str("000C1084-0000-0000-C000-000000000046").unwrap();
+    let expected_clsid = uuid::Uuid::parse_str("000C1084-0000-0000-C000-000000000046").unwrap();
     assert_eq!(
         *root.clsid(),
         expected_clsid,
@@ -184,7 +180,10 @@ fn test_cfb_summary_info_stream_exists() {
     stream.read_to_end(&mut data).unwrap();
 
     // Verify Property Set header: BOM = 0xFFFE
-    assert!(data.len() >= 48, "SummaryInformation should be at least 48 bytes");
+    assert!(
+        data.len() >= 48,
+        "SummaryInformation should be at least 48 bytes"
+    );
     assert_eq!(
         u16::from_le_bytes([data[0], data[1]]),
         0xFFFE,
@@ -198,15 +197,11 @@ fn test_cfb_large_stream_round_trip() {
     let cursor = Cursor::new(&msi_data);
     let mut comp = CompoundFile::open(cursor).unwrap();
 
-    // Find the "test.cab" stream
-    let cab_entry = comp
-        .walk()
-        .find(|e| e.name() == "test.cab");
+    // Find the encoded "test.cab" stream (extra streams are encoded with is_table=false)
+    let encoded_name = encode_stream_name("test.cab", false);
+    let cab_entry = comp.walk().find(|e| e.name() == encoded_name);
 
-    assert!(
-        cab_entry.is_some(),
-        "Should find the test.cab stream"
-    );
+    assert!(cab_entry.is_some(), "Should find the test.cab stream");
 
     let entry = cab_entry.unwrap();
     assert_eq!(
@@ -262,10 +257,11 @@ fn test_cfb_small_stream_round_trip() {
     let cursor = Cursor::new(&msi_data);
     let mut comp = CompoundFile::open(cursor).unwrap();
 
-    // Find and read back the small stream
+    // Find and read back the small stream (extra streams use encode_stream_name(..., false))
+    let encoded_name = encode_stream_name("marker.dat", false);
     let entry = comp
         .walk()
-        .find(|e| e.name() == "marker.dat")
+        .find(|e| e.name() == encoded_name)
         .expect("Should find marker.dat stream");
 
     assert_eq!(entry.len(), 6, "Stream size should be 6 bytes");
@@ -275,7 +271,10 @@ fn test_cfb_small_stream_round_trip() {
     let mut actual = Vec::new();
     stream.read_to_end(&mut actual).unwrap();
 
-    assert_eq!(actual, small_data, "Mini-stream data should round-trip exactly");
+    assert_eq!(
+        actual, small_data,
+        "Mini-stream data should round-trip exactly"
+    );
 }
 
 #[test]
@@ -314,10 +313,7 @@ fn test_cfb_multiple_extra_streams_round_trip() {
         )
         .unwrap();
     builder
-        .insert_rows(
-            "Property",
-            vec![vec![Value::from("A"), Value::from("B")]],
-        )
+        .insert_rows("Property", vec![vec![Value::from("A"), Value::from("B")]])
         .unwrap();
 
     // Add multiple streams of varying sizes
@@ -338,10 +334,13 @@ fn test_cfb_multiple_extra_streams_round_trip() {
 
     // Verify each stream round-trips correctly
     for (name, expected) in &streams_data {
+        let encoded_name = encode_stream_name(name, false);
         let entry = comp
             .walk()
-            .find(|e| e.name() == *name)
-            .unwrap_or_else(|| panic!("Should find stream '{}'", name));
+            .find(|e| e.name() == encoded_name)
+            .unwrap_or_else(|| {
+                panic!("Should find stream '{}' (encoded '{}')", name, encoded_name)
+            });
 
         assert_eq!(
             entry.len(),

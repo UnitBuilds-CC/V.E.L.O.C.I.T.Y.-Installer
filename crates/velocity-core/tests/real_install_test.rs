@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 use velocity_core::fetch::{
-    DownloadManager, detect_installer_type, execute_silent_installer, InstallerType,
+    detect_installer_type, execute_silent_installer, DownloadManager, InstallerType,
 };
 
 fn test_install_dir() -> PathBuf {
@@ -28,22 +28,42 @@ fn test_real_7zip_download_and_detect() {
 
     // Download 7-Zip installer
     println!("--- Downloading 7-Zip (expected: 7-Zip custom framework) ---");
-    let path = dm.download("https://www.7-zip.org/a/7z2409-x64.exe", temp_dir.path(), Some("7zip.exe"), None, None)
+    let path = dm
+        .download(
+            "https://www.7-zip.org/a/7z2409-x64.exe",
+            temp_dir.path(),
+            Some("7zip.exe"),
+            None,
+            None,
+        )
         .expect("Failed to download 7-Zip installer");
 
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    println!("Downloaded: {} ({} bytes, {:.1} MB)", path.display(), size, size as f64 / 1024.0 / 1024.0);
+    println!(
+        "Downloaded: {} ({} bytes, {:.1} MB)",
+        path.display(),
+        size,
+        size as f64 / 1024.0 / 1024.0
+    );
     assert!(size > 100_000, "Downloaded file should be > 100KB");
 
     let detected = detect_installer_type(&path);
     println!("Detected as: {}", detected);
-    assert_eq!(detected, InstallerType::SevenZip, "7-Zip should be detected as SevenZip");
+    assert_eq!(
+        detected,
+        InstallerType::SevenZip,
+        "7-Zip should be detected as SevenZip"
+    );
     println!("✓ 7-Zip correctly detected as custom 7-Zip framework\n");
 
     // Verify we can generate silent args
-    let args = velocity_core::fetch::get_silent_args(InstallerType::SevenZip, Some(temp_dir.path()));
+    let args =
+        velocity_core::fetch::get_silent_args(InstallerType::SevenZip, Some(temp_dir.path()));
     println!("Auto-generated silent args: {:?}", args);
-    assert!(args.iter().any(|a| a.contains("/S")), "Should include /S flag");
+    assert!(
+        args.iter().any(|a| a.contains("/S")),
+        "Should include /S flag"
+    );
     println!("✓ Silent args correctly generated: {:?}\n", args);
 
     println!("=== Download + Detection Test PASSED ===");
@@ -65,12 +85,25 @@ fn test_real_7zip_silent_install() {
     println!("--- Step 1: Downloading 7-Zip installer ---");
     let dm = DownloadManager::new().expect("Failed to create download manager");
 
-    let downloaded_path = dm.download("https://www.7-zip.org/a/7z2409-x64.exe", &install_dir, None, None, None)
+    let downloaded_path = dm
+        .download(
+            "https://www.7-zip.org/a/7z2409-x64.exe",
+            &install_dir,
+            None,
+            None,
+            None,
+        )
         .expect("Failed to download 7-Zip installer");
 
     println!("Downloaded to: {}", downloaded_path.display());
-    let file_size = std::fs::metadata(&downloaded_path).map(|m| m.len()).unwrap_or(0);
-    println!("File size: {} bytes ({:.1} MB)", file_size, file_size as f64 / 1024.0 / 1024.0);
+    let file_size = std::fs::metadata(&downloaded_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    println!(
+        "File size: {} bytes ({:.1} MB)",
+        file_size,
+        file_size as f64 / 1024.0 / 1024.0
+    );
     assert!(file_size > 100_000, "Downloaded file should be > 100KB");
 
     // Step 2: Detect installer type
@@ -81,15 +114,14 @@ fn test_real_7zip_silent_install() {
 
     // Step 3: Execute silent install
     println!("\n--- Step 3: Executing silent install ---");
-    println!("Running: {} /S /D={}", downloaded_path.display(), install_dir.display());
-
-    let result = execute_silent_installer(
-        &downloaded_path,
-        Some("/S"),
-        None,
-        Some(&install_dir),
-        120,
+    println!(
+        "Running: {} /S /D={}",
+        downloaded_path.display(),
+        install_dir.display()
     );
+
+    let result =
+        execute_silent_installer(&downloaded_path, Some("/S"), None, Some(&install_dir), 120);
 
     match result {
         Ok(install_result) => {
@@ -115,10 +147,16 @@ fn test_real_7zip_silent_install() {
             assert!(installed, "7-Zip should have installed 7z.exe or 7zFM.exe");
 
             if seven_zip_exe.exists() {
-                println!("\n✓ 7z.exe found ({} bytes)", std::fs::metadata(&seven_zip_exe).unwrap().len());
+                println!(
+                    "\n✓ 7z.exe found ({} bytes)",
+                    std::fs::metadata(&seven_zip_exe).unwrap().len()
+                );
             }
             if seven_zip_fm.exists() {
-                println!("✓ 7zFM.exe found ({} bytes)", std::fs::metadata(&seven_zip_fm).unwrap().len());
+                println!(
+                    "✓ 7zFM.exe found ({} bytes)",
+                    std::fs::metadata(&seven_zip_fm).unwrap().len()
+                );
             }
 
             // Step 5: Uninstall
@@ -141,12 +179,17 @@ fn test_real_7zip_silent_install() {
             let _ = std::fs::remove_dir_all(&install_dir);
 
             println!("\n✓✓✓ REAL INSTALL TEST PASSED ✓✓✓");
-            println!("7-Zip was downloaded, detected, silently installed, verified, and uninstalled.");
+            println!(
+                "7-Zip was downloaded, detected, silently installed, verified, and uninstalled."
+            );
         }
         Err(e) => {
             // Check the full error chain for elevation-related errors
             let err_chain = format!("{:#}", e);
-            if err_chain.contains("elevation") || err_chain.contains("740") || err_chain.contains("access") {
+            if err_chain.contains("elevation")
+                || err_chain.contains("740")
+                || err_chain.contains("access")
+            {
                 println!("\n⚠ SKIPPED: This test requires admin elevation.");
                 println!("Error: {}", err_chain);
                 println!("Run from an admin terminal to execute this test.");
@@ -166,8 +209,13 @@ fn test_fake_installer_still_works() {
     use std::path::Path;
 
     let project_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent().unwrap().parent().unwrap();
-    let bat_path = project_root.join("test_silent_install").join("fake_nsis_installer.bat");
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let bat_path = project_root
+        .join("test_silent_install")
+        .join("fake_nsis_installer.bat");
 
     if !bat_path.exists() {
         println!("Skipping: batch file not found at {}", bat_path.display());
@@ -177,13 +225,8 @@ fn test_fake_installer_still_works() {
     println!("=== Fake Installer Execution Test ===");
     println!("Running: {}", bat_path.display());
 
-    let result = execute_silent_installer(
-        &bat_path,
-        Some("/S"),
-        Some("exe"),
-        None,
-        30,
-    ).expect("Failed to execute fake installer");
+    let result = execute_silent_installer(&bat_path, Some("/S"), Some("exe"), None, 30)
+        .expect("Failed to execute fake installer");
 
     println!("Exit code: {}", result.exit_code);
     println!("Success: {}", result.success);

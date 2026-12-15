@@ -14,11 +14,11 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
 
-use velocity_core::fetch::{
-    self, DownloadManager,
-    check_for_update, UpdateInfo,
-};
-use velocity_config::{FetchConfig, FetchAction};
+use velocity_config::{FetchAction, FetchConfig};
+use velocity_core::fetch::{self, check_for_update, DownloadManager, UpdateInfo};
+
+/// Progress callback invoked during cloud-fetch operations.
+pub type ProgressCallback<'a> = &'a dyn Fn(&str, u64, u64, &str);
 
 /// Result of a fetch-install operation.
 #[derive(Debug)]
@@ -49,37 +49,51 @@ pub fn run_fetch_install(
     install_dir: &Path,
     current_version: Option<&str>,
     silent: bool,
-    progress_cb: Option<&dyn Fn(&str, u64, u64, &str)>,
+    progress_cb: Option<ProgressCallback<'_>>,
 ) -> Result<FetchInstallResult> {
-    info!("Starting cloud-fetch installation (mode: {:?})", config.mode);
+    info!(
+        "Starting cloud-fetch installation (mode: {:?})",
+        config.mode
+    );
 
     // Step 1: Create the version resolver
-    let resolver = fetch::create_resolver_from_config(config)
-        .context("Failed to create version resolver")?;
+    let resolver =
+        fetch::create_resolver_from_config(config).context("Failed to create version resolver")?;
 
     // Step 2: Get the latest version info
-    report_progress(&progress_cb, "checking", 0, 0, "Checking for latest version...");
-    let version_info = resolver.get_latest_version()
+    report_progress(
+        &progress_cb,
+        "checking",
+        0,
+        0,
+        "Checking for latest version...",
+    );
+    let version_info = resolver
+        .get_latest_version()
         .context("Failed to fetch latest version information")?;
-    
+
     info!("Latest version: {}", version_info.version);
 
     // Step 3: Check if update is needed
     let update_info = if let Some(current) = current_version {
         let asset_pattern = config.asset_pattern.as_deref().unwrap_or("*");
-        let download_url = resolver.find_asset(&version_info, asset_pattern)
+        let download_url = resolver
+            .find_asset(&version_info, asset_pattern)
             .map(|a| a.download_url.clone())
             .unwrap_or_default();
-        
+
         let info = check_for_update(
             current,
             &version_info.version,
             &download_url,
             version_info.body.as_deref(),
         )?;
-        
+
         if !info.available {
-            info!("Already up to date (current: {}, latest: {})", current, version_info.version);
+            info!(
+                "Already up to date (current: {}, latest: {})",
+                current, version_info.version
+            );
             return Ok(FetchInstallResult {
                 version: current.to_string(),
                 files_downloaded: 0,
@@ -88,20 +102,29 @@ pub fn run_fetch_install(
                 install_dir: install_dir.to_path_buf(),
             });
         }
-        
+
         if !silent {
-            report_progress(&progress_cb, "prompt", 0, 0,
-                &format!("New version available: {} (current: {})", version_info.version, current));
+            report_progress(
+                &progress_cb,
+                "prompt",
+                0,
+                0,
+                &format!(
+                    "New version available: {} (current: {})",
+                    version_info.version, current
+                ),
+            );
         }
-        
+
         info
     } else {
         // Fresh install
         let asset_pattern = config.asset_pattern.as_deref().unwrap_or("*");
-        let download_url = resolver.find_asset(&version_info, asset_pattern)
+        let download_url = resolver
+            .find_asset(&version_info, asset_pattern)
             .map(|a| a.download_url.clone())
             .unwrap_or_default();
-        
+
         UpdateInfo {
             available: true,
             current_version: "0.0.0".to_string(),
@@ -113,23 +136,18 @@ pub fn run_fetch_install(
     };
 
     // Step 4: Download files with partial cleanup on failure
-    let download_mgr = DownloadManager::new()
-        .context("Failed to initialize download manager")?;
-    
-    std::fs::create_dir_all(install_dir)
-        .context("Failed to create install directory")?;
+    let download_mgr = DownloadManager::new().context("Failed to initialize download manager")?;
+
+    std::fs::create_dir_all(install_dir).context("Failed to create install directory")?;
 
     // Step 4a: Initialize install log file
     let log_path = install_dir.join(".velocity-install.log");
     init_install_log(&log_path, config, &version_info, current_version);
 
     // Step 4b: Check disk space (need at least 100MB free, or 2x estimated size)
-    let estimated_size: u64 = version_info.assets.iter()
-        .map(|a| a.size)
-        .sum();
+    let estimated_size: u64 = version_info.assets.iter().map(|a| a.size).sum();
     let min_free = estimated_size.saturating_mul(2).max(100 * 1024 * 1024);
-    check_disk_space(install_dir, min_free)
-        .context("Insufficient disk space")?;
+    check_disk_space(install_dir, min_free).context("Insufficient disk space")?;
 
     let mut files_downloaded = 0u32;
     let mut bytes_downloaded = 0u64;
@@ -137,7 +155,7 @@ pub fn run_fetch_install(
 
     let download_result = download_all_files(
         config,
-        &resolver,
+        resolver.as_ref(),
         &version_info,
         &download_mgr,
         install_dir,
@@ -171,7 +189,7 @@ pub fn run_fetch_install(
 
     // Step 6: Report completion
     report_progress(&progress_cb, "complete", 0, 0, "Installation complete!");
-    
+
     info!(
         "Cloud-fetch install complete: {} files, {} bytes",
         files_downloaded, bytes_downloaded
@@ -190,27 +208,36 @@ pub fn run_fetch_install(
 ///
 /// Tracks downloaded paths for cleanup on failure.
 /// Supports three action types: extract (default), execute, and copy.
+#[allow(clippy::too_many_arguments)]
 fn download_all_files(
     config: &FetchConfig,
-    resolver: &Box<dyn fetch::VersionResolver>,
+    resolver: &dyn fetch::VersionResolver,
     version_info: &fetch::VersionInfo,
     download_mgr: &DownloadManager,
     install_dir: &Path,
-    progress_cb: &Option<&dyn Fn(&str, u64, u64, &str)>,
+    progress_cb: &Option<ProgressCallback<'_>>,
     files_downloaded: &mut u32,
     bytes_downloaded: &mut u64,
     downloaded_paths: &mut Vec<PathBuf>,
 ) -> Result<()> {
     for download_pattern in &config.files.download {
         let action = download_pattern.action;
-        
-        report_progress(progress_cb, "downloading", 0, 0,
-            &format!("Downloading: {} ({})", download_pattern.pattern, 
-                fetch::resolve_fetch_action(action)));
+
+        report_progress(
+            progress_cb,
+            "downloading",
+            0,
+            0,
+            &format!(
+                "Downloading: {} ({})",
+                download_pattern.pattern,
+                fetch::resolve_fetch_action(action)
+            ),
+        );
 
         // Find matching asset
         let asset = resolver.find_asset(version_info, &download_pattern.pattern);
-        
+
         if let Some(asset) = asset {
             // Determine download destination based on action
             let (download_dest, _is_temp) = match action {
@@ -226,21 +253,27 @@ fn download_all_files(
                     (install_dir.join(&download_pattern.dest), false)
                 }
             };
-            
+
             let asset_name = asset.name.clone();
-            let download_progress: velocity_core::downloader::DownloadProgressCallback = 
+            let download_progress: velocity_core::downloader::DownloadProgressCallback =
                 Box::new(move |bytes: u64, total: u64, _url: &str| {
-                    let pct = if total > 0 { bytes as f64 / total as f64 * 100.0 } else { 0.0 };
+                    let pct = if total > 0 {
+                        bytes as f64 / total as f64 * 100.0
+                    } else {
+                        0.0
+                    };
                     tracing::info!("Downloading: {} ({:.1}%)", asset_name, pct);
                 });
 
-            let path = download_mgr.download(
-                &asset.download_url,
-                &download_dest,
-                Some(&asset.name),
-                download_pattern.sha256.as_deref(),
-                Some(&download_progress),
-            ).with_context(|| format!("Failed to download: {}", asset.name))?;
+            let path = download_mgr
+                .download(
+                    &asset.download_url,
+                    &download_dest,
+                    Some(&asset.name),
+                    download_pattern.sha256.as_deref(),
+                    Some(&download_progress),
+                )
+                .with_context(|| format!("Failed to download: {}", asset.name))?;
 
             // Track the downloaded file for cleanup
             downloaded_paths.push(path.clone());
@@ -248,13 +281,17 @@ fn download_all_files(
             let file_size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             *bytes_downloaded += file_size;
             *files_downloaded += 1;
-            
-            info!("Downloaded: {} ({} bytes, action: {:?})", asset.name, file_size, action);
+
+            info!(
+                "Downloaded: {} ({} bytes, action: {:?})",
+                asset.name, file_size, action
+            );
 
             // Validate downloaded file content (detect HTML/JSON error pages)
             if action == FetchAction::Execute || action == FetchAction::Extract {
-                validate_downloaded_file(&path, &asset.name)
-                    .with_context(|| format!("Downloaded file validation failed for: {}", asset.name))?;
+                validate_downloaded_file(&path, &asset.name).with_context(|| {
+                    format!("Downloaded file validation failed for: {}", asset.name)
+                })?;
             }
 
             // Handle action-specific post-download processing
@@ -262,10 +299,17 @@ fn download_all_files(
                 FetchAction::Execute => {
                     // Use custom installer config if present, otherwise use auto-detection
                     if let Some(ref installer_config) = download_pattern.installer {
-                        report_progress(progress_cb, "installing", 0, 0,
-                            &format!("Installing with custom config: {}", 
-                                installer_config.detect_name.as_deref().unwrap_or("custom")));
-                        
+                        report_progress(
+                            progress_cb,
+                            "installing",
+                            0,
+                            0,
+                            &format!(
+                                "Installing with custom config: {}",
+                                installer_config.detect_name.as_deref().unwrap_or("custom")
+                            ),
+                        );
+
                         velocity_core::fetch::execute_with_config(
                             &path,
                             installer_config,
@@ -287,21 +331,40 @@ fn download_all_files(
                 }
                 FetchAction::Extract => {
                     // Check if it's an archive that needs extraction
-                    let is_archive = velocity_core::fetch::archive::detect_archive_format(&path).is_some();
+                    let is_archive =
+                        velocity_core::fetch::archive::detect_archive_format(&path).is_some();
                     if is_archive {
-                        report_progress(progress_cb, "extracting", 0, 0,
-                            &format!("Extracting: {}", asset.name));
+                        report_progress(
+                            progress_cb,
+                            "extracting",
+                            0,
+                            0,
+                            &format!("Extracting: {}", asset.name),
+                        );
                         let extract_dest = install_dir.join(&download_pattern.dest);
-                        let extracted = velocity_core::fetch::archive::extract_archive(&path, &extract_dest)
-                            .with_context(|| format!("Failed to extract archive: {}", asset.name))?;
-                        info!("Extracted {} files from {} to {}", extracted, asset.name, download_pattern.dest);
+                        let extracted =
+                            velocity_core::fetch::archive::extract_archive(&path, &extract_dest)
+                                .with_context(|| {
+                                    format!("Failed to extract archive: {}", asset.name)
+                                })?;
+                        info!(
+                            "Extracted {} files from {} to {}",
+                            extracted, asset.name, download_pattern.dest
+                        );
                         // Clean up the archive file after extraction
                         if let Err(e) = std::fs::remove_file(&path) {
-                            debug!("Failed to remove archive after extraction {}: {}", path.display(), e);
+                            debug!(
+                                "Failed to remove archive after extraction {}: {}",
+                                path.display(),
+                                e
+                            );
                         }
                     } else {
                         // Non-archive files are just copied to dest
-                        debug!("Copied (extract action, no archive): {} to {}", asset.name, download_pattern.dest);
+                        debug!(
+                            "Copied (extract action, no archive): {} to {}",
+                            asset.name, download_pattern.dest
+                        );
                     }
                 }
                 FetchAction::Copy => {
@@ -342,11 +405,21 @@ fn execute_downloaded_installer(
     user_args: Option<&str>,
     file_type: Option<&str>,
     install_dir: &Path,
-    progress_cb: &Option<&dyn Fn(&str, u64, u64, &str)>,
+    progress_cb: &Option<ProgressCallback<'_>>,
 ) -> Result<()> {
-    report_progress(progress_cb, "installing", 0, 0,
-        &format!("Installing: {}", installer_path.file_name()
-            .and_then(|n| n.to_str()).unwrap_or("installer")));
+    report_progress(
+        progress_cb,
+        "installing",
+        0,
+        0,
+        &format!(
+            "Installing: {}",
+            installer_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("installer")
+        ),
+    );
 
     let result = fetch::execute_silent_installer(
         installer_path,
@@ -354,7 +427,8 @@ fn execute_downloaded_installer(
         file_type,
         Some(install_dir),
         300, // 5 minute timeout
-    ).context("Failed to execute silent installer")?;
+    )
+    .context("Failed to execute silent installer")?;
 
     if !result.success {
         anyhow::bail!(
@@ -379,7 +453,9 @@ fn execute_downloaded_installer(
 /// Looks for a `.velocity-version` file in the install directory.
 pub fn read_installed_version(install_dir: &Path) -> Option<String> {
     let version_file = install_dir.join(".velocity-version");
-    std::fs::read_to_string(&version_file).ok().map(|s| s.trim().to_string())
+    std::fs::read_to_string(&version_file)
+        .ok()
+        .map(|s| s.trim().to_string())
 }
 
 /// Write the installed version to a version file atomically.
@@ -389,15 +465,19 @@ pub fn read_installed_version(install_dir: &Path) -> Option<String> {
 pub fn write_installed_version(install_dir: &Path, version: &str) -> Result<()> {
     let version_file = install_dir.join(".velocity-version");
     let temp_file = install_dir.join(".velocity-version.tmp");
-    
+
     // Write to temp file first
     std::fs::write(&temp_file, version)
         .with_context(|| format!("Failed to write temp version file: {}", temp_file.display()))?;
-    
+
     // Atomic rename (on Windows this is replace, on Unix this is rename)
-    std::fs::rename(&temp_file, &version_file)
-        .with_context(|| format!("Failed to rename version file to {}", version_file.display()))?;
-    
+    std::fs::rename(&temp_file, &version_file).with_context(|| {
+        format!(
+            "Failed to rename version file to {}",
+            version_file.display()
+        )
+    })?;
+
     Ok(())
 }
 
@@ -413,10 +493,13 @@ fn init_install_log(
 ) {
     let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
     let mut log = String::new();
-    log.push_str(&format!("=== Velocity Installer Log ===\n"));
+    log.push_str("=== Velocity Installer Log ===\n");
     log.push_str(&format!("Timestamp: {}\n", now));
-    log.push_str(&format!("Version: {} -> {}\n",
-        current_version.unwrap_or("(none)"), version_info.version));
+    log.push_str(&format!(
+        "Version: {} -> {}\n",
+        current_version.unwrap_or("(none)"),
+        version_info.version
+    ));
     log.push_str(&format!("Mode: {:?}\n", config.mode));
     if let Some(ref url) = config.base_url {
         log.push_str(&format!("URL: {}\n", url));
@@ -424,14 +507,22 @@ fn init_install_log(
     if let Some(ref repo) = config.repo {
         log.push_str(&format!("Repo: {}\n", repo));
     }
-    log.push_str(&format!("Assets to download: {}\n", version_info.assets.len()));
+    log.push_str(&format!(
+        "Assets to download: {}\n",
+        version_info.assets.len()
+    ));
     for asset in &version_info.assets {
         log.push_str(&format!("  - {} ({} bytes)\n", asset.name, asset.size));
     }
-    log.push_str(&format!("Download patterns: {}\n", config.files.download.len()));
+    log.push_str(&format!(
+        "Download patterns: {}\n",
+        config.files.download.len()
+    ));
     for pat in &config.files.download {
-        log.push_str(&format!("  - pattern='{}' dest='{}' action={:?}\n",
-            pat.pattern, pat.dest, pat.action));
+        log.push_str(&format!(
+            "  - pattern='{}' dest='{}' action={:?}\n",
+            pat.pattern, pat.dest, pat.action
+        ));
     }
     log.push_str("================================\n\n");
 
@@ -466,14 +557,17 @@ fn finalize_install_log(log_path: &Path, success: bool, message: &str) {
 /// Only validates files with executable/archive extensions (.exe, .msi, .zip, etc.).
 /// Skips validation for files with unknown extensions.
 fn validate_downloaded_file(path: &Path, asset_name: &str) -> Result<()> {
-    let ext = path.extension()
+    let ext = path
+        .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
 
     // Only validate files that should be binary
-    let should_validate = matches!(ext.as_str(),
-        "exe" | "msi" | "msm" | "zip" | "tar" | "gz" | "tgz" | "7z" | "bin");
+    let should_validate = matches!(
+        ext.as_str(),
+        "exe" | "msi" | "msm" | "zip" | "tar" | "gz" | "tgz" | "7z" | "bin"
+    );
 
     if !should_validate {
         return Ok(());
@@ -515,11 +609,15 @@ fn validate_downloaded_file(path: &Path, asset_name: &str) -> Result<()> {
         let preview = String::from_utf8_lossy(&sniff[..read_len.min(200)]);
         anyhow::bail!(
             "Downloaded file '{}' appears to be a text error response: {}",
-            asset_name, preview.trim()
+            asset_name,
+            preview.trim()
         );
     }
 
-    debug!("Content validation passed for: {} ({} bytes)", asset_name, file_size);
+    debug!(
+        "Content validation passed for: {} ({} bytes)",
+        asset_name, file_size
+    );
     Ok(())
 }
 
@@ -527,9 +625,7 @@ fn validate_downloaded_file(path: &Path, asset_name: &str) -> Result<()> {
 fn is_html_content(data: &[u8]) -> bool {
     let lower = String::from_utf8_lossy(data).to_lowercase();
     let trimmed = lower.trim_start();
-    trimmed.starts_with("<!doctype")
-        || trimmed.starts_with("<html")
-        || trimmed.starts_with("<?xml")
+    trimmed.starts_with("<!doctype") || trimmed.starts_with("<html") || trimmed.starts_with("<?xml")
 }
 
 /// Check if bytes look like a JSON error response.
@@ -566,7 +662,10 @@ fn is_text_error(data: &[u8]) -> bool {
 fn check_disk_space(path: &Path, min_bytes: u64) -> Result<()> {
     // Ensure the path exists so we can query its volume
     if !path.exists() {
-        debug!("Disk space check: path does not exist yet, skipping: {}", path.display());
+        debug!(
+            "Disk space check: path does not exist yet, skipping: {}",
+            path.display()
+        );
         return Ok(());
     }
 
@@ -576,11 +675,16 @@ fn check_disk_space(path: &Path, min_bytes: u64) -> Result<()> {
         let need_mb = min_bytes / (1024 * 1024);
         anyhow::bail!(
             "Insufficient disk space on {}: {}MB free, {}MB needed",
-            path.display(), free_mb, need_mb
+            path.display(),
+            free_mb,
+            need_mb
         );
     }
-    debug!("Disk space check: {}MB free (need {}MB) — OK",
-        free / (1024 * 1024), min_bytes / (1024 * 1024));
+    debug!(
+        "Disk space check: {}MB free (need {}MB) — OK",
+        free / (1024 * 1024),
+        min_bytes / (1024 * 1024)
+    );
     Ok(())
 }
 
@@ -591,7 +695,8 @@ fn get_free_disk_space(path: &Path) -> Result<u64> {
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
-    let wide: Vec<u16> = path.as_os_str()
+    let wide: Vec<u16> = path
+        .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
@@ -640,7 +745,7 @@ fn get_free_disk_space(path: &Path) -> Result<u64> {
 
 /// Report progress to the callback if available.
 fn report_progress(
-    cb: &Option<&dyn Fn(&str, u64, u64, &str)>,
+    cb: &Option<ProgressCallback<'_>>,
     phase: &str,
     current: u64,
     total: u64,
@@ -673,17 +778,17 @@ mod tests {
     #[test]
     fn test_write_version_atomic() {
         let dir = tempfile::tempdir().unwrap();
-        
+
         // Write initial version
         write_installed_version(dir.path(), "1.0.0").unwrap();
-        
+
         // Overwrite with new version (atomic)
         write_installed_version(dir.path(), "2.0.0").unwrap();
-        
+
         // Should read the new version
         let version = read_installed_version(dir.path());
         assert_eq!(version, Some("2.0.0".to_string()));
-        
+
         // Temp file should not exist
         let temp_file = dir.path().join(".velocity-version.tmp");
         assert!(!temp_file.exists());
@@ -693,7 +798,7 @@ mod tests {
     fn test_write_version_creates_content() {
         let dir = tempfile::tempdir().unwrap();
         write_installed_version(dir.path(), "3.1.4").unwrap();
-        
+
         let content = std::fs::read_to_string(dir.path().join(".velocity-version")).unwrap();
         assert_eq!(content, "3.1.4");
     }
@@ -723,17 +828,15 @@ mod tests {
 
         #[cfg(target_os = "windows")]
         {
-            let result = execute_downloaded_installer(
-                &fake_path, None, None, dir.path(), &progress_cb,
-            );
+            let result =
+                execute_downloaded_installer(&fake_path, None, None, dir.path(), &progress_cb);
             assert!(result.is_err(), "Should fail for nonexistent file");
         }
 
         #[cfg(not(target_os = "windows"))]
         {
-            let result = execute_downloaded_installer(
-                &fake_path, None, None, dir.path(), &progress_cb,
-            );
+            let result =
+                execute_downloaded_installer(&fake_path, None, None, dir.path(), &progress_cb);
             assert!(result.is_err(), "Should fail on non-Windows");
         }
     }
@@ -752,9 +855,8 @@ mod tests {
         // On non-Windows, it should return an error about platform support
         #[cfg(not(target_os = "windows"))]
         {
-            let result = execute_downloaded_installer(
-                &fake_exe, None, None, dir.path(), &progress_cb,
-            );
+            let result =
+                execute_downloaded_installer(&fake_exe, None, None, dir.path(), &progress_cb);
             assert!(result.is_err(), "Should fail on non-Windows");
         }
 
@@ -762,9 +864,8 @@ mod tests {
         // and executed directly, which will fail since it's not a real PE
         #[cfg(target_os = "windows")]
         {
-            let result = execute_downloaded_installer(
-                &fake_exe, None, None, dir.path(), &progress_cb,
-            );
+            let result =
+                execute_downloaded_installer(&fake_exe, None, None, dir.path(), &progress_cb);
             // Should fail because the fake EXE isn't a valid executable
             assert!(result.is_err(), "Should fail for fake EXE");
         }
@@ -799,7 +900,7 @@ mod tests {
         // Verify that the .velocity_temp directory is created when action is Execute
         let dir = tempfile::tempdir().unwrap();
         let temp_dir = dir.path().join(".velocity_temp");
-        
+
         // Simulate the temp dir creation logic from download_all_files
         assert!(!temp_dir.exists());
         std::fs::create_dir_all(&temp_dir).unwrap();
@@ -811,17 +912,17 @@ mod tests {
     fn test_version_written_after_install() {
         // Simulate the version-writing step that happens after download_all_files
         let dir = tempfile::tempdir().unwrap();
-        
+
         // No version file initially
         assert!(read_installed_version(dir.path()).is_none());
-        
+
         // Write version (as the pipeline does after successful install)
         write_installed_version(dir.path(), "2.5.1").unwrap();
-        
+
         // Version should be readable
         let version = read_installed_version(dir.path()).unwrap();
         assert_eq!(version, "2.5.1");
-        
+
         // Overwrite with new version (simulating an update)
         write_installed_version(dir.path(), "3.0.0").unwrap();
         let version = read_installed_version(dir.path()).unwrap();
@@ -834,14 +935,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let temp_dir = dir.path().join(".velocity_temp");
         std::fs::create_dir_all(&temp_dir).unwrap();
-        
+
         // Create a fake installer file in temp
         let installer = temp_dir.join("setup.exe");
         std::fs::write(&installer, b"MZ_FAKE").unwrap();
-        
+
         // Remove the installer (simulating post-execute cleanup)
         std::fs::remove_file(&installer).unwrap();
-        
+
         // Now clean up empty temp dir (same logic as download_all_files)
         if temp_dir.exists() {
             if let Ok(entries) = std::fs::read_dir(&temp_dir) {
@@ -850,7 +951,7 @@ mod tests {
                 }
             }
         }
-        
+
         // Temp dir should be gone
         assert!(!temp_dir.exists(), "Empty temp dir should be cleaned up");
     }
@@ -861,11 +962,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let temp_dir = dir.path().join(".velocity_temp");
         std::fs::create_dir_all(&temp_dir).unwrap();
-        
+
         // Leave a file behind (simulating a failed cleanup)
         let leftover = temp_dir.join("leftover.tmp");
         std::fs::write(&leftover, b"data").unwrap();
-        
+
         // Try cleanup
         if temp_dir.exists() {
             if let Ok(entries) = std::fs::read_dir(&temp_dir) {
@@ -874,9 +975,12 @@ mod tests {
                 }
             }
         }
-        
+
         // Temp dir should still exist because it has files
-        assert!(temp_dir.exists(), "Non-empty temp dir should NOT be cleaned up");
+        assert!(
+            temp_dir.exists(),
+            "Non-empty temp dir should NOT be cleaned up"
+        );
     }
 
     #[test]
@@ -902,7 +1006,11 @@ mod tests {
         let result = check_disk_space(dir.path(), u64::MAX);
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("Insufficient disk space"), "Error should mention insufficient space: {}", err);
+        assert!(
+            err.contains("Insufficient disk space"),
+            "Error should mention insufficient space: {}",
+            err
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -911,7 +1019,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let free = get_free_disk_space(dir.path()).unwrap();
         // Should return a positive number (at least 1MB on any real disk)
-        assert!(free > 1024 * 1024, "Expected at least 1MB free, got {} bytes", free);
+        assert!(
+            free > 1024 * 1024,
+            "Expected at least 1MB free, got {} bytes",
+            free
+        );
     }
 
     // ── Content validation tests ─────────────────────────────────────
@@ -920,22 +1032,41 @@ mod tests {
     fn test_validate_rejects_html_exe() {
         let dir = tempfile::tempdir().unwrap();
         let fake_exe = dir.path().join("installer.exe");
-        std::fs::write(&fake_exe, b"<!DOCTYPE html><html><body>404 Not Found</body></html>").unwrap();
+        std::fs::write(
+            &fake_exe,
+            b"<!DOCTYPE html><html><body>404 Not Found</body></html>",
+        )
+        .unwrap();
         let result = validate_downloaded_file(&fake_exe, "installer.exe");
         assert!(result.is_err(), "Should reject HTML disguised as .exe");
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("HTML page"), "Error should mention HTML: {}", err);
+        assert!(
+            err.contains("HTML page"),
+            "Error should mention HTML: {}",
+            err
+        );
     }
 
     #[test]
     fn test_validate_rejects_json_error() {
         let dir = tempfile::tempdir().unwrap();
         let fake_zip = dir.path().join("release.zip");
-        std::fs::write(&fake_zip, br#"{"message": "Not Found", "documentation_url": "..."}"#).unwrap();
+        std::fs::write(
+            &fake_zip,
+            br#"{"message": "Not Found", "documentation_url": "..."}"#,
+        )
+        .unwrap();
         let result = validate_downloaded_file(&fake_zip, "release.zip");
-        assert!(result.is_err(), "Should reject JSON error disguised as .zip");
+        assert!(
+            result.is_err(),
+            "Should reject JSON error disguised as .zip"
+        );
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("JSON error"), "Error should mention JSON: {}", err);
+        assert!(
+            err.contains("JSON error"),
+            "Error should mention JSON: {}",
+            err
+        );
     }
 
     #[test]
@@ -946,7 +1077,11 @@ mod tests {
         let result = validate_downloaded_file(&fake_msi, "setup.msi");
         assert!(result.is_err(), "Should reject text error page");
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("text error"), "Error should mention text error: {}", err);
+        assert!(
+            err.contains("text error"),
+            "Error should mention text error: {}",
+            err
+        );
     }
 
     #[test]
@@ -969,7 +1104,11 @@ mod tests {
         content.extend_from_slice(&[0u8; 508]); // pad to 512
         std::fs::write(&fake_exe, &content).unwrap();
         let result = validate_downloaded_file(&fake_exe, "real.exe");
-        assert!(result.is_ok(), "Should accept binary content: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Should accept binary content: {:?}",
+            result.err()
+        );
     }
 
     #[test]
@@ -1005,8 +1144,14 @@ mod tests {
         init_install_log(&log_path, &config, &version_info, Some("0.9.0"));
         assert!(log_path.exists(), "Log file should be created");
         let content = std::fs::read_to_string(&log_path).unwrap();
-        assert!(content.contains("Velocity Installer Log"), "Should have header");
-        assert!(content.contains("0.9.0 -> 1.0.0"), "Should show version transition");
+        assert!(
+            content.contains("Velocity Installer Log"),
+            "Should have header"
+        );
+        assert!(
+            content.contains("0.9.0 -> 1.0.0"),
+            "Should show version transition"
+        );
         assert!(content.contains("app.exe"), "Should list assets");
     }
 
@@ -1017,7 +1162,10 @@ mod tests {
         std::fs::write(&log_path, "initial content\n").unwrap();
         finalize_install_log(&log_path, true, "All good");
         let content = std::fs::read_to_string(&log_path).unwrap();
-        assert!(content.contains("initial content"), "Should preserve initial content");
+        assert!(
+            content.contains("initial content"),
+            "Should preserve initial content"
+        );
         assert!(content.contains("SUCCESS"), "Should have SUCCESS status");
         assert!(content.contains("All good"), "Should have the message");
     }
@@ -1030,6 +1178,9 @@ mod tests {
         finalize_install_log(&log_path, false, "Download failed");
         let content = std::fs::read_to_string(&log_path).unwrap();
         assert!(content.contains("FAILED"), "Should have FAILED status");
-        assert!(content.contains("Download failed"), "Should have the error message");
+        assert!(
+            content.contains("Download failed"),
+            "Should have the error message"
+        );
     }
 }

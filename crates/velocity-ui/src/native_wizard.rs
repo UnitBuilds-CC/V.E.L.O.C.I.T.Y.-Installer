@@ -46,7 +46,7 @@ enum WizardPage {
     License,
     Directory,
     Components,
-    Ready,      // Summary page before installation
+    Ready, // Summary page before installation
     Installing,
     Finished,
 }
@@ -303,12 +303,16 @@ impl WizardLayout {
         let s = |v: i32| -> i32 { (v as f32 * dpi_scale) as i32 };
 
         // Header: title + desc + padding
-        let header_h = s(layout::TITLE_Y) + s(layout::TITLE_H) + s(layout::DESC_H) + s(layout::HEADER_PAD_BOTTOM);
+        let header_h = s(layout::TITLE_Y)
+            + s(layout::TITLE_H)
+            + s(layout::DESC_H)
+            + s(layout::HEADER_PAD_BOTTOM);
         // Button bar: separator + padding + button + padding
         let button_bar_h = s(layout::SEPARATOR_PAD) + s(layout::BTN_PAD_BOTTOM) + s(layout::BTN_H);
         // Content: depends on number of components
         let component_area = if num_components > 0 {
-            s(layout::SECTION_GAP) + (num_components as i32 * (s(layout::CHK_H) + s(layout::CHK_SPACING)))
+            s(layout::SECTION_GAP)
+                + (num_components as i32 * (s(layout::CHK_H) + s(layout::CHK_SPACING)))
         } else {
             0
         };
@@ -422,7 +426,7 @@ impl WizardStrings {
 /// Returns None if the file is not found or payload is not available.
 fn extract_file_from_payload(payload_data: &[u8], target_path: &str) -> Option<String> {
     use velocity_core::extract::CompressionFormat;
-    
+
     // Auto-detect and decompress
     let format = CompressionFormat::detect(payload_data).unwrap_or(CompressionFormat::Zstd);
     let decompressed = match format {
@@ -437,14 +441,16 @@ fn extract_file_from_payload(payload_data: &[u8], target_path: &str) -> Option<S
                 && payload_data[4] == 0x5A
                 && payload_data[5] == 0x00
             {
-                lzma_rs::xz_decompress(&mut std::io::Cursor::new(payload_data), &mut output).ok()?;
+                lzma_rs::xz_decompress(&mut std::io::Cursor::new(payload_data), &mut output)
+                    .ok()?;
             } else {
-                lzma_rs::lzma_decompress(&mut std::io::Cursor::new(payload_data), &mut output).ok()?;
+                lzma_rs::lzma_decompress(&mut std::io::Cursor::new(payload_data), &mut output)
+                    .ok()?;
             }
             output
         }
     };
-    
+
     // Parse tar and find the file
     let mut archive = tar::Archive::new(decompressed.as_slice());
     let entries = archive.entries().ok()?;
@@ -453,7 +459,9 @@ fn extract_file_from_payload(payload_data: &[u8], target_path: &str) -> Option<S
         let path = entry.path().ok()?.into_owned();
         let path_str = path.to_string_lossy();
         // Match the target path (handle both with and without leading ./)
-        if path_str == target_path || path_str.trim_start_matches("./") == target_path.trim_start_matches("./") {
+        if path_str == target_path
+            || path_str.trim_start_matches("./") == target_path.trim_start_matches("./")
+        {
             let mut contents = String::new();
             std::io::Read::read_to_string(&mut entry, &mut contents).ok()?;
             return Some(contents);
@@ -475,7 +483,10 @@ pub fn run_native_wizard(
     payload_data: Option<Vec<u8>>,
     classic_style: bool,
 ) -> Result<NativeWizardResult> {
-    info!("Starting native wizard for: {} (classic_style={})", manifest.app.name, classic_style);
+    info!(
+        "Starting native wizard for: {} (classic_style={})",
+        manifest.app.name, classic_style
+    );
 
     let default_dir = velocity_config::VariableResolver::new(&PathBuf::from(format!(
         "C:\\Program Files\\{}",
@@ -504,15 +515,19 @@ pub fn run_native_wizard(
     let has_license = manifest.app.license.is_some();
     let has_components = !manifest.components.is_empty();
     let tree_nodes = velocity_core::component_tree::flatten_component_tree(&manifest.components);
-    
+
     // Both classic and modern use the configured accent color
     let accent = parse_accent_color(&manifest.ui.accent_color);
-    
+
     // Classic style doesn't use sidebar images
     let sidebar_image_path = if classic_style {
         None
     } else {
-        manifest.ui.sidebar.as_ref().map(|p| p.to_string_lossy().to_string())
+        manifest
+            .ui
+            .sidebar
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string())
     };
 
     // Build localized strings
@@ -576,14 +591,14 @@ fn run_wizard_window(
     unsafe {
         // Make the process DPI-aware so we get real pixel coordinates
         let _ = SetProcessDPIAware();
-        
+
         // Calculate DPI scale factor (1.0 = 100% = 96 DPI)
         let hdc = GetDC(None);
         let dpi_x = GetDeviceCaps(Some(hdc), LOGPIXELSX);
         let _ = ReleaseDC(None, hdc);
         let scale = dpi_x as f32 / 96.0;
         tracing::info!("DPI: {} (scale: {:.2})", dpi_x, scale);
-        
+
         // Helper to scale a value by DPI
         let s = |v: i32| -> i32 { (v as f32 * scale) as i32 };
 
@@ -608,7 +623,7 @@ fn run_wizard_window(
         if has_components {
             pages.push(WizardPage::Components);
         }
-        pages.push(WizardPage::Ready);      // Summary page before installation
+        pages.push(WizardPage::Ready); // Summary page before installation
         pages.push(WizardPage::Installing);
         pages.push(WizardPage::Finished);
 
@@ -846,13 +861,14 @@ unsafe extern "system" fn wizard_wnd_proc(
                 let d = &*dp;
                 let hdc = HDC(wparam.0 as *mut _);
                 let target = HWND(lparam.0 as *mut _);
-                
+
                 // Primary action buttons (Next/Install/Finish) get accent color in both themes
                 let is_primary = target == d.h_next || target == d.h_finish;
-                
+
                 if is_primary {
                     let rgb = d.accent_rgb;
-                    let accent = COLORREF(rgb[0] as u32 | (rgb[1] as u32) << 8 | (rgb[2] as u32) << 16);
+                    let accent =
+                        COLORREF(rgb[0] as u32 | (rgb[1] as u32) << 8 | (rgb[2] as u32) << 16);
                     SetTextColor(hdc, COLORREF(0x00FFFFFF));
                     SetBkColor(hdc, accent);
                     let brush = CreateSolidBrush(accent);
@@ -900,7 +916,7 @@ unsafe extern "system" fn wizard_wnd_proc(
                 BTN_NEXT => {
                     tracing::info!("Next button clicked, page_idx = {}", d.page_idx);
                     handle_next(hwnd, d)
-                },
+                }
                 BTN_CANCEL => {
                     tracing::info!("Cancel button clicked");
                     let mw = wn(&d.strings.msg_confirm_cancel);
@@ -915,7 +931,9 @@ unsafe extern "system" fn wizard_wnd_proc(
                         d.user_cancelled = true;
                         // Signal the install thread to stop (if running)
                         if let Some(ref state) = d.wizard_state {
-                            state.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+                            state
+                                .cancelled
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
                         }
                         let _ = DestroyWindow(hwnd);
                     }
@@ -961,7 +979,9 @@ unsafe extern "system" fn wizard_wnd_proc(
                 d.user_cancelled = true;
                 // Signal the install thread to stop (if running)
                 if let Some(ref state) = d.wizard_state {
-                    state.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+                    state
+                        .cancelled
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 DefWindowProcW(hwnd, msg, wparam, lparam)
             } else {
@@ -1045,7 +1065,12 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
     // Compute layout from actual client area
     let mut client_rect = RECT::default();
     let _ = GetClientRect(parent, &mut client_rect);
-    let lay = WizardLayout::compute(client_rect.right, client_rect.bottom, d.dpi_scale, d.classic_style);
+    let lay = WizardLayout::compute(
+        client_rect.right,
+        client_rect.bottom,
+        d.dpi_scale,
+        d.classic_style,
+    );
     let s = |v: i32| -> i32 { (v as f32 * d.dpi_scale) as i32 };
 
     // --- Page title ---
@@ -1054,9 +1079,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("STATIC"),
         w!("Welcome"),
         WS_CHILD | WS_VISIBLE,
-        lay.title_x, lay.title_y, lay.title_w, s(layout::TITLE_H),
-        Some(parent), Some(HMENU(PAGE_TITLE_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.title_x,
+        lay.title_y,
+        lay.title_w,
+        s(layout::TITLE_H),
+        Some(parent),
+        Some(HMENU(PAGE_TITLE_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_page_title, true);
 
     // --- Page description ---
@@ -1065,9 +1097,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("STATIC"),
         w!("Click Next to begin."),
         WS_CHILD | WS_VISIBLE,
-        lay.desc_x, lay.desc_y, lay.desc_w, s(layout::DESC_H),
-        Some(parent), Some(HMENU(PAGE_DESC_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.desc_x,
+        lay.desc_y,
+        lay.desc_w,
+        s(layout::DESC_H),
+        Some(parent),
+        Some(HMENU(PAGE_DESC_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_page_desc, false);
 
     // --- License edit (hidden) ---
@@ -1078,9 +1117,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("EDIT"),
         w!(""),
         license_style,
-        lay.content_x, lay.body_y, lay.content_w, license_h.max(s(100)),
-        Some(parent), Some(HMENU(EDIT_LICENSE_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.content_x,
+        lay.body_y,
+        lay.content_w,
+        license_h.max(s(100)),
+        Some(parent),
+        Some(HMENU(EDIT_LICENSE_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_license, false);
 
     // --- Dir edit (hidden) ---
@@ -1093,9 +1139,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("EDIT"),
         PCWSTR(dw.as_ptr()),
         dir_style,
-        lay.content_x, lay.body_y, dir_w, s(layout::EDIT_H),
-        Some(parent), Some(HMENU(EDIT_DIR_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.content_x,
+        lay.body_y,
+        dir_w,
+        s(layout::EDIT_H),
+        Some(parent),
+        Some(HMENU(EDIT_DIR_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_dir_edit, false);
 
     // --- Browse button (hidden) ---
@@ -1104,9 +1157,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("BUTTON"),
         w!("B&rowse..."),
         WS_CHILD | WS_TABSTOP,
-        lay.content_x + dir_w + s(layout::BROWSE_GAP), lay.body_y, browse_w, s(layout::EDIT_H),
-        Some(parent), Some(HMENU(BTN_BROWSE as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.content_x + dir_w + s(layout::BROWSE_GAP),
+        lay.body_y,
+        browse_w,
+        s(layout::EDIT_H),
+        Some(parent),
+        Some(HMENU(BTN_BROWSE as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_browse, false);
 
     // --- Component checkboxes (hidden) ---
@@ -1120,10 +1180,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
             w!("BUTTON"),
             PCWSTR(cw.as_ptr()),
             chk_style,
-            lay.content_x, lay.body_y, // Placeholder — repositioned in show_page
-            lay.content_w, s(layout::CHK_H),
-            Some(parent), Some(HMENU((3000 + i) as *mut _)), Some(hi), None,
-        ).unwrap_or_default();
+            lay.content_x,
+            lay.body_y, // Placeholder — repositioned in show_page
+            lay.content_w,
+            s(layout::CHK_H),
+            Some(parent),
+            Some(HMENU((3000 + i) as *mut _)),
+            Some(hi),
+            None,
+        )
+        .unwrap_or_default();
         set_font(h_chk, false);
         if node.selected {
             SendMessageW(h_chk, BM_SETCHECK, Some(WPARAM(1)), Some(LPARAM(0)));
@@ -1136,16 +1202,31 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
     d.h_components = HWND::default();
 
     // --- Disk space label (hidden) ---
-    let total_size: u64 = d.all_components.iter().filter(|n| n.selected).map(|n| n.size).sum();
-    let space_text = format!("Space required: {}", velocity_core::component_tree::format_size(total_size));
+    let total_size: u64 = d
+        .all_components
+        .iter()
+        .filter(|n| n.selected)
+        .map(|n| n.size)
+        .sum();
+    let space_text = format!(
+        "Space required: {}",
+        velocity_core::component_tree::format_size(total_size)
+    );
     d.h_space_label = CreateWindowExW(
         WINDOW_EX_STYLE::default(),
         w!("STATIC"),
         w!(""),
         WS_CHILD,
-        lay.content_x, lay.body_y, lay.content_w, s(layout::LABEL_H), // Placeholder
-        Some(parent), Some(HMENU(STATIC_SPACE_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.content_x,
+        lay.body_y,
+        lay.content_w,
+        s(layout::LABEL_H), // Placeholder
+        Some(parent),
+        Some(HMENU(STATIC_SPACE_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_txt(d.h_space_label, &space_text);
     set_font(d.h_space_label, false);
 
@@ -1155,10 +1236,22 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("msctls_progress32"),
         w!(""),
         WS_CHILD,
-        lay.content_x, lay.body_y, lay.content_w, s(layout::PROGRESS_H),
-        Some(parent), Some(HMENU(PROGRESS_BAR_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
-    SendMessageW(d.h_progress, PBM_SETRANGE32, Some(WPARAM(0)), Some(LPARAM(100)));
+        lay.content_x,
+        lay.body_y,
+        lay.content_w,
+        s(layout::PROGRESS_H),
+        Some(parent),
+        Some(HMENU(PROGRESS_BAR_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
+    SendMessageW(
+        d.h_progress,
+        PBM_SETRANGE32,
+        Some(WPARAM(0)),
+        Some(LPARAM(100)),
+    );
 
     // --- File label (hidden) ---
     d.h_file_label = CreateWindowExW(
@@ -1166,10 +1259,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("STATIC"),
         w!(""),
         WS_CHILD,
-        lay.content_x, lay.body_y + s(layout::PROGRESS_H) + s(layout::CONTROL_GAP),
-        lay.content_w, s(layout::LABEL_H),
-        Some(parent), Some(HMENU(STATIC_FILE_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.content_x,
+        lay.body_y + s(layout::PROGRESS_H) + s(layout::CONTROL_GAP),
+        lay.content_w,
+        s(layout::LABEL_H),
+        Some(parent),
+        Some(HMENU(STATIC_FILE_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_file_label, false);
 
     // --- Launch checkbox (hidden) ---
@@ -1179,14 +1278,24 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("BUTTON"),
         w!("Launch application after install"),
         launch_style,
-        lay.content_x, lay.body_y, // Placeholder — repositioned in show_page
-        lay.content_w.min(s(350)), s(layout::CHK_H),
-        Some(parent), Some(HMENU(CHK_LAUNCH_ID as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.content_x,
+        lay.body_y, // Placeholder — repositioned in show_page
+        lay.content_w.min(s(350)),
+        s(layout::CHK_H),
+        Some(parent),
+        Some(HMENU(CHK_LAUNCH_ID as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_launch_chk, false);
     // Disable visual styles so dark theme works
     let empty_theme = wn("");
-    let _ = SetWindowTheme(d.h_launch_chk, PCWSTR(empty_theme.as_ptr()), PCWSTR(empty_theme.as_ptr()));
+    let _ = SetWindowTheme(
+        d.h_launch_chk,
+        PCWSTR(empty_theme.as_ptr()),
+        PCWSTR(empty_theme.as_ptr()),
+    );
 
     // --- Navigation buttons ---
     let back_w = wn(&d.strings.btn_back);
@@ -1198,9 +1307,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("BUTTON"),
         PCWSTR(back_w.as_ptr()),
         WS_CHILD | WS_TABSTOP | WS_VISIBLE,
-        lay.back_x, lay.btn_y, lay.btn_w, lay.btn_h,
-        Some(parent), Some(HMENU(BTN_BACK as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.back_x,
+        lay.btn_y,
+        lay.btn_w,
+        lay.btn_h,
+        Some(parent),
+        Some(HMENU(BTN_BACK as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_back, false);
 
     d.h_next = CreateWindowExW(
@@ -1208,9 +1324,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("BUTTON"),
         PCWSTR(next_w.as_ptr()),
         WS_CHILD | WS_TABSTOP | WS_VISIBLE,
-        lay.next_x, lay.btn_y, lay.btn_w, lay.btn_h,
-        Some(parent), Some(HMENU(BTN_NEXT as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.next_x,
+        lay.btn_y,
+        lay.btn_w,
+        lay.btn_h,
+        Some(parent),
+        Some(HMENU(BTN_NEXT as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_next, false);
 
     d.h_cancel = CreateWindowExW(
@@ -1218,9 +1341,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("BUTTON"),
         PCWSTR(cancel_w.as_ptr()),
         WS_CHILD | WS_TABSTOP | WS_VISIBLE,
-        lay.cancel_x, lay.btn_y, lay.btn_w, lay.btn_h,
-        Some(parent), Some(HMENU(BTN_CANCEL as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.cancel_x,
+        lay.btn_y,
+        lay.btn_w,
+        lay.btn_h,
+        Some(parent),
+        Some(HMENU(BTN_CANCEL as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_cancel, false);
 
     d.h_finish = CreateWindowExW(
@@ -1228,9 +1358,16 @@ unsafe fn create_controls(parent: HWND, d: &mut WizardData) {
         w!("BUTTON"),
         w!("&Finish"),
         WS_CHILD | WS_TABSTOP,
-        lay.next_x, lay.btn_y, lay.btn_w, lay.btn_h,
-        Some(parent), Some(HMENU(BTN_FINISH as *mut _)), Some(hi), None,
-    ).unwrap_or_default();
+        lay.next_x,
+        lay.btn_y,
+        lay.btn_w,
+        lay.btn_h,
+        Some(parent),
+        Some(HMENU(BTN_FINISH as *mut _)),
+        Some(hi),
+        None,
+    )
+    .unwrap_or_default();
     set_font(d.h_finish, false);
 }
 
@@ -1243,12 +1380,29 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
     // Compute layout from current client area
     let mut client_rect = RECT::default();
     let _ = GetClientRect(hwnd, &mut client_rect);
-    let lay = WizardLayout::compute(client_rect.right, client_rect.bottom, d.dpi_scale, d.classic_style);
+    let lay = WizardLayout::compute(
+        client_rect.right,
+        client_rect.bottom,
+        d.dpi_scale,
+        d.classic_style,
+    );
     let s = |v: i32| -> i32 { (v as f32 * d.dpi_scale) as i32 };
 
     // --- Reposition header controls ---
-    move_ctrl(d.h_page_title, lay.title_x, lay.title_y, lay.title_w, s(layout::TITLE_H));
-    move_ctrl(d.h_page_desc, lay.desc_x, lay.desc_y, lay.desc_w, s(layout::DESC_H));
+    move_ctrl(
+        d.h_page_title,
+        lay.title_x,
+        lay.title_y,
+        lay.title_w,
+        s(layout::TITLE_H),
+    );
+    move_ctrl(
+        d.h_page_desc,
+        lay.desc_x,
+        lay.desc_y,
+        lay.desc_w,
+        s(layout::DESC_H),
+    );
 
     // --- Reposition buttons to bottom ---
     move_ctrl(d.h_back, lay.back_x, lay.btn_y, lay.btn_w, lay.btn_h);
@@ -1290,8 +1444,14 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
 
     // --- Hide all page-specific controls first ---
     for &ctrl in &[
-        d.h_license, d.h_dir_edit, d.h_browse, d.h_components,
-        d.h_space_label, d.h_progress, d.h_file_label, d.h_launch_chk,
+        d.h_license,
+        d.h_dir_edit,
+        d.h_browse,
+        d.h_components,
+        d.h_space_label,
+        d.h_progress,
+        d.h_file_label,
+        d.h_launch_chk,
     ] {
         let _ = ShowWindow(ctrl, SW_HIDE);
     }
@@ -1332,7 +1492,13 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
             let browse_w = s(layout::BTN_BROWSE_W);
             let dir_w = content_w - browse_w - s(layout::BROWSE_GAP);
             move_ctrl(d.h_dir_edit, content_x, body_y, dir_w, s(layout::EDIT_H));
-            move_ctrl(d.h_browse, content_x + dir_w + s(layout::BROWSE_GAP), body_y, browse_w, s(layout::EDIT_H));
+            move_ctrl(
+                d.h_browse,
+                content_x + dir_w + s(layout::BROWSE_GAP),
+                body_y,
+                browse_w,
+                s(layout::EDIT_H),
+            );
             set_txt(d.h_dir_edit, &d.install_dir);
             show_c(d.h_dir_edit);
             show_c(d.h_browse);
@@ -1353,14 +1519,22 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
             // Space label below checkboxes
             let num_chk = d.h_component_checks.len() as i32;
             let space_y = body_y + (num_chk * (chk_h + chk_sp)) + s(layout::SECTION_GAP);
-            move_ctrl(d.h_space_label, content_x, space_y, content_w, s(layout::LABEL_H));
+            move_ctrl(
+                d.h_space_label,
+                content_x,
+                space_y,
+                content_w,
+                s(layout::LABEL_H),
+            );
             show_c(d.h_space_label);
         }
         WizardPage::Ready => {
             let ready_title = format!("Ready to Install {}", d.app_name);
-            let num_selected = d.h_component_checks.iter().filter(|&&h| {
-                SendMessageW(h, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0))).0 == 1
-            }).count();
+            let num_selected = d
+                .h_component_checks
+                .iter()
+                .filter(|&&h| SendMessageW(h, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0))).0 == 1)
+                .count();
             let ready_desc = format!(
                 "Setup has all the information it needs. Click Install to begin.\r\n\r\n\
                  Installation folder: {}\r\n\
@@ -1376,7 +1550,12 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
             let hdc = GetDC(Some(d.h_page_desc));
             let hfont = SendMessageW(d.h_page_desc, WM_GETFONT, Some(WPARAM(0)), Some(LPARAM(0)));
             let old_font = SelectObject(hdc, HGDIOBJ(hfont.0 as *mut _));
-            let mut rc = RECT { left: 0, top: 0, right: lay.desc_w, bottom: 0 };
+            let mut rc = RECT {
+                left: 0,
+                top: 0,
+                right: lay.desc_w,
+                bottom: 0,
+            };
             let mut desc_buf = wn(&ready_desc);
             let _ = DrawTextW(hdc, &mut desc_buf, &mut rc, DT_WORDBREAK | DT_CALCRECT);
             let _ = SelectObject(hdc, old_font);
@@ -1392,8 +1571,20 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
             show_c(d.h_page_desc);
             // Progress bar centered in available area
             let prog_y = body_y + s(layout::SECTION_GAP);
-            move_ctrl(d.h_progress, content_x, prog_y, content_w, s(layout::PROGRESS_H));
-            move_ctrl(d.h_file_label, content_x, prog_y + s(layout::PROGRESS_H) + s(layout::CONTROL_GAP), content_w, s(layout::LABEL_H));
+            move_ctrl(
+                d.h_progress,
+                content_x,
+                prog_y,
+                content_w,
+                s(layout::PROGRESS_H),
+            );
+            move_ctrl(
+                d.h_file_label,
+                content_x,
+                prog_y + s(layout::PROGRESS_H) + s(layout::CONTROL_GAP),
+                content_w,
+                s(layout::LABEL_H),
+            );
             show_c(d.h_progress);
             show_c(d.h_file_label);
         }
@@ -1404,7 +1595,13 @@ unsafe fn show_page(hwnd: HWND, d: &mut WizardData) {
             show_c(d.h_page_desc);
             // Launch checkbox
             let launch_y = body_y + s(layout::SECTION_GAP);
-            move_ctrl(d.h_launch_chk, content_x, launch_y, content_w.min(s(350)), s(layout::CHK_H));
+            move_ctrl(
+                d.h_launch_chk,
+                content_x,
+                launch_y,
+                content_w.min(s(350)),
+                s(layout::CHK_H),
+            );
             set_txt(d.h_launch_chk, &d.strings.finish_launch);
             show_c(d.h_launch_chk);
         }
@@ -1440,17 +1637,17 @@ unsafe fn handle_next(hwnd: HWND, d: &mut WizardData) {
             let mut raw_ids: Vec<String> = Vec::new();
             for (i, h_chk) in d.h_component_checks.iter().enumerate() {
                 if i < d.all_components.len() {
-                    let checked = SendMessageW(*h_chk, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0)));
-                    if checked.0 == 1 { // BST_CHECKED
+                    let checked =
+                        SendMessageW(*h_chk, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0)));
+                    if checked.0 == 1 {
+                        // BST_CHECKED
                         raw_ids.push(d.all_components[i].id.clone());
                     }
                 }
             }
             // Resolve dependencies to ensure required components are included
-            d.selected_components = velocity_core::component_tree::resolve_dependencies(
-                &[],
-                &raw_ids,
-            );
+            d.selected_components =
+                velocity_core::component_tree::resolve_dependencies(&[], &raw_ids);
             // If resolve_dependencies with empty components returns raw_ids, use those
             if d.selected_components.is_empty() {
                 d.selected_components = raw_ids;
@@ -1489,10 +1686,18 @@ unsafe fn handle_next(hwnd: HWND, d: &mut WizardData) {
             let _ = DestroyWindow(hwnd);
         }
         _ => {
-            tracing::info!("handle_next: default branch, page_idx = {}, pages.len() = {}", d.page_idx, d.pages.len());
+            tracing::info!(
+                "handle_next: default branch, page_idx = {}, pages.len() = {}",
+                d.page_idx,
+                d.pages.len()
+            );
             if d.page_idx < d.pages.len() - 1 {
                 d.page_idx += 1;
-                tracing::info!("handle_next: advanced to page_idx = {}, page = {:?}", d.page_idx, d.pages[d.page_idx]);
+                tracing::info!(
+                    "handle_next: advanced to page_idx = {}, page = {:?}",
+                    d.page_idx,
+                    d.pages[d.page_idx]
+                );
                 show_page(hwnd, d);
                 // If we just entered the Installing page, skip to finished
                 // The runtime will handle extraction after elevation
@@ -1502,7 +1707,11 @@ unsafe fn handle_next(hwnd: HWND, d: &mut WizardData) {
                     d.install_completed = false;
                     d.page_idx += 1;
                     show_page(hwnd, d);
-                    tracing::info!("handle_next: skipped to page_idx = {}, page = {:?}", d.page_idx, d.pages[d.page_idx]);
+                    tracing::info!(
+                        "handle_next: skipped to page_idx = {}, page = {:?}",
+                        d.page_idx,
+                        d.pages[d.page_idx]
+                    );
                 }
             }
         }
@@ -1591,14 +1800,24 @@ unsafe fn paint_classic_background(hwnd: HWND, d: &WizardData) {
 
     // Classic style: light background with subtle accent bar at top
     let bg_brush = CreateSolidBrush(COLORREF(0x00F5F5F5)); // Light gray background
-    let full_rect = RECT { left: 0, top: 0, right: win_w, bottom: win_h };
+    let full_rect = RECT {
+        left: 0,
+        top: 0,
+        right: win_w,
+        bottom: win_h,
+    };
     let _ = FillRect(hdc, &full_rect, bg_brush);
     let _ = DeleteObject(bg_brush.into());
 
     // Accent bar at top
     let rgb = d.accent_rgb;
     let accent = COLORREF(rgb[0] as u32 | (rgb[1] as u32) << 8 | (rgb[2] as u32) << 16);
-    let accent_rect = RECT { left: 0, top: 0, right: win_w, bottom: s(layout::ACCENT_BAR_H) };
+    let accent_rect = RECT {
+        left: 0,
+        top: 0,
+        right: win_w,
+        bottom: s(layout::ACCENT_BAR_H),
+    };
     let accent_brush = CreateSolidBrush(accent);
     let _ = FillRect(hdc, &accent_rect, accent_brush);
     let _ = DeleteObject(accent_brush.into());
@@ -1629,7 +1848,12 @@ unsafe fn paint_classic_background(hwnd: HWND, d: &WizardData) {
         bottom: win_h - s(4),
     };
     let brand_slice: &mut [u16] = &mut brand_text.clone();
-    let _ = DrawTextW(hdc, brand_slice, &mut br, DT_LEFT | DT_BOTTOM | DT_SINGLELINE);
+    let _ = DrawTextW(
+        hdc,
+        brand_slice,
+        &mut br,
+        DT_LEFT | DT_BOTTOM | DT_SINGLELINE,
+    );
 
     let _ = EndPaint(hwnd, &ps);
 }
@@ -1639,21 +1863,22 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
     let mut ps = PAINTSTRUCT::default();
     let hdc = BeginPaint(hwnd, &mut ps);
     let s = |v: i32| -> i32 { (v as f32 * d.dpi_scale) as i32 };
-    
+
     // Get window dimensions
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
     let win_w = rc.right;
     let win_h = rc.bottom;
-    
+
     // 1. Fill entire background with dark color
     let bg_brush = CreateSolidBrush(COLORREF(0x002D2D30)); // VS dark
     let _ = FillRect(hdc, &rc, bg_brush);
     let _ = DeleteObject(bg_brush.into());
-    
+
     // 2. Draw accent bar at top (thin line)
     let accent_rgb = d.accent_rgb;
-    let accent_color = COLORREF(accent_rgb[0] as u32 | (accent_rgb[1] as u32) << 8 | (accent_rgb[2] as u32) << 16);
+    let accent_color =
+        COLORREF(accent_rgb[0] as u32 | (accent_rgb[1] as u32) << 8 | (accent_rgb[2] as u32) << 16);
     let accent_rect = RECT {
         left: 0,
         top: 0,
@@ -1663,14 +1888,15 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
     let accent_brush = CreateSolidBrush(accent_color);
     let _ = FillRect(hdc, &accent_rect, accent_brush);
     let _ = DeleteObject(accent_brush.into());
-    
+
     // 3. Draw step indicator at top
     let step_y = s(layout::STEP_Y);
     let step_size = s(layout::STEP_SIZE);
     let step_spacing = s(layout::STEP_SPACING);
     let total_steps = d.pages.len() - 1; // Exclude Finished page
-    let indicator_start_x = win_w - s(layout::MODERN_MARGIN_R) - (total_steps as i32 * step_spacing);
-    
+    let indicator_start_x =
+        win_w - s(layout::MODERN_MARGIN_R) - (total_steps as i32 * step_spacing);
+
     for i in 0..total_steps {
         let x = indicator_start_x + (i as i32 * step_spacing);
         let step_rect = RECT {
@@ -1679,7 +1905,7 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
             right: x + step_size,
             bottom: step_y + step_size,
         };
-        
+
         if i < d.page_idx {
             // Completed step: filled accent color
             let brush = CreateSolidBrush(accent_color);
@@ -1691,7 +1917,13 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
             let pen = CreatePen(PS_SOLID, s(2), accent_color);
             let old_brush = SelectObject(hdc, brush.into());
             let old_pen = SelectObject(hdc, pen.into());
-            let _ = Rectangle(hdc, step_rect.left, step_rect.top, step_rect.right, step_rect.bottom);
+            let _ = Rectangle(
+                hdc,
+                step_rect.left,
+                step_rect.top,
+                step_rect.right,
+                step_rect.bottom,
+            );
             let _ = SelectObject(hdc, old_brush);
             let _ = SelectObject(hdc, old_pen);
             let _ = DeleteObject(brush.into());
@@ -1702,14 +1934,20 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
             let pen = CreatePen(PS_SOLID, s(1), COLORREF(0x00555555));
             let old_brush = SelectObject(hdc, brush.into());
             let old_pen = SelectObject(hdc, pen.into());
-            let _ = Rectangle(hdc, step_rect.left, step_rect.top, step_rect.right, step_rect.bottom);
+            let _ = Rectangle(
+                hdc,
+                step_rect.left,
+                step_rect.top,
+                step_rect.right,
+                step_rect.bottom,
+            );
             let _ = SelectObject(hdc, old_brush);
             let _ = SelectObject(hdc, old_pen);
             let _ = DeleteObject(brush.into());
             let _ = DeleteObject(pen.into());
         }
     }
-    
+
     // 4. Draw app branding at bottom-left
     SetTextColor(hdc, COLORREF(0x00888888)); // Muted text
     SetBkMode(hdc, TRANSPARENT);
@@ -1721,8 +1959,13 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
         bottom: win_h - s(4),
     };
     let brand_slice: &mut [u16] = &mut brand.clone();
-    let _ = DrawTextW(hdc, brand_slice, &mut br, DT_LEFT | DT_BOTTOM | DT_SINGLELINE);
-    
+    let _ = DrawTextW(
+        hdc,
+        brand_slice,
+        &mut br,
+        DT_LEFT | DT_BOTTOM | DT_SINGLELINE,
+    );
+
     // 5. Draw separator line above buttons
     let sep_y = win_h - s(layout::BTN_PAD_BOTTOM) - s(layout::BTN_H) - s(layout::SEPARATOR_PAD);
     let sep_rect = RECT {
@@ -1734,7 +1977,7 @@ unsafe fn paint_modern_background(hwnd: HWND, d: &WizardData) {
     let sep_brush = CreateSolidBrush(COLORREF(0x003E3E42));
     let _ = FillRect(hdc, &sep_rect, sep_brush);
     let _ = DeleteObject(sep_brush.into());
-    
+
     let _ = EndPaint(hwnd, &ps);
 }
 
@@ -1769,7 +2012,11 @@ unsafe fn set_font(hwnd: HWND, bold: bool) {
     let _ = ReleaseDC(Some(hwnd), hdc);
     let scale = dpi_y as f32 / 96.0;
 
-    let base_size = if bold { layout::FONT_TITLE } else { layout::FONT_BODY };
+    let base_size = if bold {
+        layout::FONT_TITLE
+    } else {
+        layout::FONT_BODY
+    };
     let font_size = (base_size as f32 * scale) as i32;
     let weight = if bold { 700 } else { 400 }; // FW_BOLD=700, FW_NORMAL=400
     let font = CreateFontW(

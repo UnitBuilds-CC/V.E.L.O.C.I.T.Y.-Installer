@@ -7,19 +7,37 @@ fn main() {
     builder.set_title("Test");
     builder.set_author("Test");
     builder.set_template("x64", 1033);
-    builder.create_table("Property", vec![
-        velocity_msi::Column::build("Property").string(72).primary_key().build(),
-        velocity_msi::Column::build("Value").string(255).nullable().build(),
-    ]).unwrap();
-    builder.insert_rows("Property", vec![
-        vec![velocity_msi::Value::from("ProductName"), velocity_msi::Value::from("Test")],
-    ]).unwrap();
+    builder
+        .create_table(
+            "Property",
+            vec![
+                velocity_msi::Column::build("Property")
+                    .string(72)
+                    .primary_key()
+                    .build(),
+                velocity_msi::Column::build("Value")
+                    .string(255)
+                    .nullable()
+                    .build(),
+            ],
+        )
+        .unwrap();
+    builder
+        .insert_rows(
+            "Property",
+            vec![vec![
+                velocity_msi::Value::from("ProductName"),
+                velocity_msi::Value::from("Test"),
+            ]],
+        )
+        .unwrap();
     let data = builder.build().unwrap();
 
     let cursor = Cursor::new(&data);
     let mut comp = cfb::CompoundFile::open(cursor).unwrap();
 
-    let streams: Vec<_> = comp.walk()
+    let streams: Vec<_> = comp
+        .walk()
         .filter(|e| e.is_stream())
         .map(|e| (e.path().to_path_buf(), e.name().to_string()))
         .collect();
@@ -69,36 +87,47 @@ fn decode_columns_int16(data: &[u8], row_count: usize, pool: &[String]) {
     let mut off = 0;
     let mut table_ids = Vec::new();
     for _ in 0..row_count {
-        table_ids.push(u16::from_le_bytes([data[off], data[off+1]]));
+        table_ids.push(u16::from_le_bytes([data[off], data[off + 1]]));
         off += 2;
     }
     let mut numbers = Vec::new();
     for _ in 0..row_count {
-        let raw = u16::from_le_bytes([data[off], data[off+1]]);
+        let raw = u16::from_le_bytes([data[off], data[off + 1]]);
         numbers.push((raw ^ 0x8000) as i16 as i32);
         off += 2;
     }
     let mut name_ids = Vec::new();
     for _ in 0..row_count {
-        name_ids.push(u16::from_le_bytes([data[off], data[off+1]]));
+        name_ids.push(u16::from_le_bytes([data[off], data[off + 1]]));
         off += 2;
     }
     let mut types = Vec::new();
     for _ in 0..row_count {
-        let raw = u16::from_le_bytes([data[off], data[off+1]]);
+        let raw = u16::from_le_bytes([data[off], data[off + 1]]);
         types.push((raw ^ 0x8000) as i16 as i32);
         off += 2;
     }
 
     let mut current_table = String::new();
     for i in 0..row_count {
-        let tname = if (table_ids[i] as usize) < pool.len() { pool[table_ids[i] as usize].as_str() } else { "?" };
-        let cname = if (name_ids[i] as usize) < pool.len() { pool[name_ids[i] as usize].as_str() } else { "?" };
+        let tname = if (table_ids[i] as usize) < pool.len() {
+            pool[table_ids[i] as usize].as_str()
+        } else {
+            "?"
+        };
+        let cname = if (name_ids[i] as usize) < pool.len() {
+            pool[name_ids[i] as usize].as_str()
+        } else {
+            "?"
+        };
         if tname != current_table.as_str() {
             current_table = tname.to_string();
             eprintln!("  Table: {}", tname);
         }
-        eprintln!("    Col {}: {} type=0x{:04X}", numbers[i], cname, types[i] as u16);
+        eprintln!(
+            "    Col {}: {} type=0x{:04X}",
+            numbers[i], cname, types[i] as u16
+        );
     }
 }
 
@@ -106,40 +135,54 @@ fn decode_columns_int32(data: &[u8], row_count: usize, pool: &[String]) {
     let mut off = 0;
     let mut table_ids = Vec::new();
     for _ in 0..row_count {
-        table_ids.push(u16::from_le_bytes([data[off], data[off+1]]));
+        table_ids.push(u16::from_le_bytes([data[off], data[off + 1]]));
         off += 2;
     }
     let mut numbers = Vec::new();
     for _ in 0..row_count {
-        let raw = u16::from_le_bytes([data[off], data[off+1]]);
+        let raw = u16::from_le_bytes([data[off], data[off + 1]]);
         numbers.push((raw ^ 0x8000) as i16 as i32);
         off += 2;
     }
     let mut name_ids = Vec::new();
     for _ in 0..row_count {
-        name_ids.push(u16::from_le_bytes([data[off], data[off+1]]));
+        name_ids.push(u16::from_le_bytes([data[off], data[off + 1]]));
         off += 2;
     }
     let mut types = Vec::new();
     for _ in 0..row_count {
-        let raw = i32::from_le_bytes([data[off], data[off+1], data[off+2], data[off+3]]);
+        let raw = i32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]);
         types.push(raw ^ -0x80000000i32);
         off += 4;
     }
 
     let mut current_table = String::new();
     for i in 0..row_count {
-        let tname = if (table_ids[i] as usize) < pool.len() { pool[table_ids[i] as usize].as_str() } else { "?" };
-        let cname = if (name_ids[i] as usize) < pool.len() { pool[name_ids[i] as usize].as_str() } else { "?" };
+        let tname = if (table_ids[i] as usize) < pool.len() {
+            pool[table_ids[i] as usize].as_str()
+        } else {
+            "?"
+        };
+        let cname = if (name_ids[i] as usize) < pool.len() {
+            pool[name_ids[i] as usize].as_str()
+        } else {
+            "?"
+        };
         if tname != current_table.as_str() {
             current_table = tname.to_string();
             eprintln!("  Table: {}", tname);
         }
-        eprintln!("    Col {}: {} type=0x{:08X}", numbers[i], cname, types[i] as u32);
+        eprintln!(
+            "    Col {}: {} type=0x{:08X}",
+            numbers[i], cname, types[i] as u32
+        );
     }
 }
 
-fn decode_string_pool(comp: &mut cfb::CompoundFile<Cursor<&Vec<u8>>>, streams: &[(std::path::PathBuf, String)]) -> Vec<String> {
+fn decode_string_pool(
+    comp: &mut cfb::CompoundFile<Cursor<&Vec<u8>>>,
+    streams: &[(std::path::PathBuf, String)],
+) -> Vec<String> {
     let pool_target = velocity_msi::encode_stream_name("_StringPool", true);
     let data_target = velocity_msi::encode_stream_name("_StringData", true);
     let mut pool_data: Option<Vec<u8>> = None;
@@ -163,15 +206,17 @@ fn decode_string_pool(comp: &mut cfb::CompoundFile<Cursor<&Vec<u8>>>, streams: &
     let mut offset = 4;
     let mut entries = Vec::new();
     while offset + 4 <= pool_data.len() {
-        let len = u16::from_le_bytes([pool_data[offset], pool_data[offset+1]]);
+        let len = u16::from_le_bytes([pool_data[offset], pool_data[offset + 1]]);
         entries.push(len as usize);
         offset += 4;
     }
     let mut strings = vec![String::new()];
     let mut data_off = 0;
     for len in &entries {
-        if data_off + len > string_data.len() { break; }
-        let s = String::from_utf8_lossy(&string_data[data_off..data_off+*len]).to_string();
+        if data_off + len > string_data.len() {
+            break;
+        }
+        let s = String::from_utf8_lossy(&string_data[data_off..data_off + *len]).to_string();
         strings.push(s);
         data_off += len;
     }

@@ -32,7 +32,7 @@ impl DownloadManager {
             .context("Could not determine home directory")?
             .join(".velocity")
             .join("cache");
-        
+
         Ok(Self {
             cache_dir,
             max_retries: 3,
@@ -77,7 +77,7 @@ impl DownloadManager {
         // Check cache first
         if let Some(cached) = self.cache_get(url, expected_sha256) {
             info!("Using cached file: {}", cached.display());
-            
+
             // Copy from cache to destination
             let fname = filename.map(|s| s.to_string()).unwrap_or_else(|| {
                 url.rsplit('/')
@@ -88,17 +88,18 @@ impl DownloadManager {
                     .unwrap_or("download")
                     .to_string()
             });
-            
+
             std::fs::create_dir_all(dest)?;
             let output_path = dest.join(&fname);
-            std::fs::copy(&cached, &output_path)
-                .with_context(|| format!("Failed to copy cached file to {}", output_path.display()))?;
+            std::fs::copy(&cached, &output_path).with_context(|| {
+                format!("Failed to copy cached file to {}", output_path.display())
+            })?;
             return Ok(output_path);
         }
 
         // Download with retry
         let result = self.download_with_retry(url, dest, filename, expected_sha256, progress)?;
-        
+
         // Save to cache
         if let Err(e) = self.cache_put(url, &result) {
             warn!("Failed to cache downloaded file: {}", e);
@@ -119,14 +120,14 @@ impl DownloadManager {
     /// Download a file into memory (for small payloads like version JSON).
     pub fn download_to_memory(&self, url: &str) -> anyhow::Result<Vec<u8>> {
         let mut last_error: Option<anyhow::Error> = None;
-        
+
         for attempt in 0..=self.max_retries {
             if attempt > 0 {
                 let delay = self.retry_delay * 2u32.pow(attempt - 1);
                 debug!("Retry attempt {} after {:?}", attempt, delay);
                 std::thread::sleep(delay);
             }
-            
+
             match downloader::download_to_memory(url) {
                 Ok(data) => return Ok(data),
                 Err(e) => {
@@ -135,8 +136,10 @@ impl DownloadManager {
                 }
             }
         }
-        
-        Err(last_error.unwrap_or_else(|| anyhow::anyhow!("Download failed after {} attempts", self.max_retries + 1)))
+
+        Err(last_error.unwrap_or_else(|| {
+            anyhow::anyhow!("Download failed after {} attempts", self.max_retries + 1)
+        }))
     }
 
     /// Download with retry logic.
@@ -149,16 +152,22 @@ impl DownloadManager {
         progress: Option<&downloader::DownloadProgressCallback>,
     ) -> anyhow::Result<PathBuf> {
         let mut last_error: Option<anyhow::Error> = None;
-        
+
         for attempt in 0..=self.max_retries {
             if attempt > 0 {
                 let delay = self.retry_delay * 2u32.pow(attempt - 1);
                 debug!("Retry attempt {} after {:?}", attempt, delay);
                 std::thread::sleep(delay);
             }
-            
+
             // Use resumable download for better reliability
-            match downloader::download_file_resumable(url, dest, filename, expected_sha256, progress) {
+            match downloader::download_file_resumable(
+                url,
+                dest,
+                filename,
+                expected_sha256,
+                progress,
+            ) {
                 Ok(path) => return Ok(path),
                 Err(e) => {
                     warn!("Download attempt {} failed: {}", attempt + 1, e);
@@ -166,8 +175,10 @@ impl DownloadManager {
                 }
             }
         }
-        
-        Err(last_error.unwrap_or_else(|| anyhow::anyhow!("Download failed after {} attempts", self.max_retries + 1)))
+
+        Err(last_error.unwrap_or_else(|| {
+            anyhow::anyhow!("Download failed after {} attempts", self.max_retries + 1)
+        }))
     }
 
     /// Get a file from the cache.
@@ -176,11 +187,11 @@ impl DownloadManager {
     fn cache_get(&self, url: &str, expected_sha256: Option<&str>) -> Option<PathBuf> {
         let cache_key = Self::url_to_cache_key(url);
         let cached_path = self.cache_dir.join(&cache_key);
-        
+
         if !cached_path.exists() {
             return None;
         }
-        
+
         // Verify SHA256 if provided
         if let Some(expected) = expected_sha256 {
             match downloader::compute_sha256_file(&cached_path) {
@@ -197,21 +208,20 @@ impl DownloadManager {
                 }
             }
         }
-        
+
         Some(cached_path)
     }
 
     /// Save a downloaded file to the cache.
     fn cache_put(&self, url: &str, source: &Path) -> Result<()> {
-        std::fs::create_dir_all(&self.cache_dir)
-            .context("Failed to create cache directory")?;
-        
+        std::fs::create_dir_all(&self.cache_dir).context("Failed to create cache directory")?;
+
         let cache_key = Self::url_to_cache_key(url);
         let cached_path = self.cache_dir.join(&cache_key);
-        
+
         std::fs::copy(source, &cached_path)
             .with_context(|| format!("Failed to copy to cache: {}", cached_path.display()))?;
-        
+
         debug!("Cached file: {}", cached_path.display());
         Ok(())
     }
@@ -220,7 +230,8 @@ impl DownloadManager {
     fn url_to_cache_key(url: &str) -> String {
         let hash = downloader::compute_sha256(url.as_bytes());
         // Use first 16 chars of hash + original filename for readability
-        let filename = url.rsplit('/')
+        let filename = url
+            .rsplit('/')
             .next()
             .unwrap_or("download")
             .split('?')
@@ -239,21 +250,21 @@ impl DownloadManager {
 
         let mut stats = CleanupStats::default();
         let now = std::time::SystemTime::now();
-        
+
         // Collect all cached files with their metadata
         let mut entries: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
-        
+
         for entry in std::fs::read_dir(&self.cache_dir)? {
             let entry = entry?;
             let path = entry.path();
-            
+
             if path.is_file() {
                 let metadata = entry.metadata()?;
                 let modified = metadata.modified().unwrap_or(now);
                 entries.push((path, metadata.len(), modified));
             }
         }
-        
+
         // Remove files older than max_age
         entries.retain(|(path, size, modified)| {
             let age = now.duration_since(*modified).unwrap_or(Duration::ZERO);
@@ -266,10 +277,10 @@ impl DownloadManager {
                 true
             }
         });
-        
+
         // Sort by modification time (oldest first) for size-based cleanup
-        entries.sort_by(|a, b| a.2.cmp(&b.2));
-        
+        entries.sort_by_key(|a| a.2);
+
         // Enforce max size limit
         let total_size: u64 = entries.iter().map(|(_, size, _)| *size).sum();
         if total_size > max_size_bytes {
@@ -285,11 +296,13 @@ impl DownloadManager {
                 }
             }
         }
-        
+
         stats.remaining_files = entries.len() as u64;
-        info!("Cache cleanup: removed {} files ({} bytes freed)", 
-              stats.files_removed, stats.bytes_freed);
-        
+        info!(
+            "Cache cleanup: removed {} files ({} bytes freed)",
+            stats.files_removed, stats.bytes_freed
+        );
+
         Ok(stats)
     }
 }
@@ -358,8 +371,7 @@ mod tests {
 
     #[test]
     fn test_download_manager_with_max_retries() {
-        let dm = DownloadManager::with_cache_dir(PathBuf::from("/tmp/test"))
-            .with_max_retries(5);
+        let dm = DownloadManager::with_cache_dir(PathBuf::from("/tmp/test")).with_max_retries(5);
         assert_eq!(dm.max_retries, 5);
     }
 
@@ -375,7 +387,8 @@ mod tests {
         std::fs::write(&source_file, "test content").unwrap();
 
         // Put into cache
-        dm.cache_put("https://example.com/test.txt", &source_file).unwrap();
+        dm.cache_put("https://example.com/test.txt", &source_file)
+            .unwrap();
 
         // Get from cache (without SHA256 check)
         let cached = dm.cache_get("https://example.com/test.txt", None);
@@ -397,10 +410,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dm = DownloadManager::with_cache_dir(dir.path().to_path_buf());
 
-        let stats = dm.cleanup(
-            Duration::from_secs(86400),
-            1024 * 1024,
-        ).unwrap();
+        let stats = dm.cleanup(Duration::from_secs(86400), 1024 * 1024).unwrap();
 
         assert_eq!(stats.files_removed, 0);
         assert_eq!(stats.bytes_freed, 0);
@@ -410,10 +420,7 @@ mod tests {
     fn test_cache_cleanup_nonexistent_dir() {
         let dm = DownloadManager::with_cache_dir(PathBuf::from("/nonexistent/cache/dir"));
 
-        let stats = dm.cleanup(
-            Duration::from_secs(86400),
-            1024 * 1024,
-        ).unwrap();
+        let stats = dm.cleanup(Duration::from_secs(86400), 1024 * 1024).unwrap();
 
         assert_eq!(stats.files_removed, 0);
     }
@@ -431,10 +438,12 @@ mod tests {
         }
 
         // Test size-based cleanup: set max_size to 0 to force removal
-        let stats = dm.cleanup(
-            Duration::from_secs(365 * 86400), // Very long max_age
-            0, // max_size = 0 bytes → everything should be cleaned
-        ).unwrap();
+        let stats = dm
+            .cleanup(
+                Duration::from_secs(365 * 86400), // Very long max_age
+                0, // max_size = 0 bytes → everything should be cleaned
+            )
+            .unwrap();
 
         assert!(stats.files_removed >= 1);
     }
@@ -449,10 +458,9 @@ mod tests {
         std::fs::write(&cache_file, "small").unwrap();
 
         // Max size is 1GB — file should not be removed
-        let stats = dm.cleanup(
-            Duration::from_secs(365 * 86400),
-            1024 * 1024 * 1024,
-        ).unwrap();
+        let stats = dm
+            .cleanup(Duration::from_secs(365 * 86400), 1024 * 1024 * 1024)
+            .unwrap();
 
         assert_eq!(stats.files_removed, 0);
         assert!(cache_file.exists());
